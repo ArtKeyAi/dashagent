@@ -353,11 +353,40 @@ with `Notice tone="failed"`). Runs they start appear in `useRuns` and the `RunPa
 | `feedback({ runId, verdict, comment? })`, `recordOutcome({ runId, values })` | The user's verdict on a run; how it turned out (`outcomes:` fields) |
 | `proposeSchedule({ target, cron, title? })` | Proposes a schedule for a workflow (`{ workflow, inputs? }`) or an action (`{ kind: 'action', name, inputs? }`); it stays off until the user turns it on in the app |
 | `pauseSchedule({ scheduleId })`, `removeSchedule({ scheduleId })` | Switches one off; removes one this dashboard proposed |
-| `readFile`, `writeFile`, `writeJsonFile`, `deleteFile`, `openFile`, `revealFile` (`{ path }`) | Files in the suite folder; open uses the system's app |
+| `readFile`, `writeFile`, `writeJsonFile`, `deleteFile`, `openFile`, `revealFile` (`{ path }`) | Files in the suite folder; open uses the system's app. `readFile({ path, as: 'bytes' })` returns `data` (a `Uint8Array`); `writeFile({ path, data })` takes a `Uint8Array` or an `ArrayBuffer` |
+| `importFiles({ accept?, multiple?, title? })`, `importDropped(files, { accept? })` | Files from the user's computer, through the app's Open dialog or a drop, copied into `inbox/` (Files from outside the suite, below) |
+| `exportFile({ name, data } \| { name, from })`, `openExported({ path })`, `revealExported({ path })` | Saves a file where the user picks in the app's Save dialog; opens or shows what it saved |
 | `netFetch({ url, method?, headers?, body?, keyHeaders?, timeoutMs? })` | An HTTP request made by the app (Network, below) |
 | `saveParameters({ values })`, `undoChange({ changeId? })` | Saves parameters (an agent then updates the instructions); undoes a change |
 
 `fileUrl(path)` gives a URL for `<img>`, `<video>` and `<audio>` previews of a file in the folder.
+
+## Files from outside the suite
+
+A dashboard reaches no path outside its suite folder. Files come in and go out only through the app's own Open and
+Save dialogs, where the user picks every location, and through drag and drop.
+
+- **Import:** `importFiles({ accept: ['csv', 'pdf'], multiple: true, title: 'Add bank exports' })` shows the Open
+  dialog. What the user picks is copied into the suite's `inbox/` folder, with a safe name that never overwrites (a
+  second `statement.csv` arrives as `statement (2).csv`). It returns each file as `{ path, name, size, type }`: `path`
+  is the file in the folder (`inbox/statement.csv`), `name` the name it had, `type` such as `text/csv`. Cancel returns
+  `[]`. A file over 200 MB, a folder, or a type outside `accept` refuses the whole import with the reason, and nothing
+  is copied. Then work on the `path`s: read them, or hand them to an action or a workflow.
+- **Drag and drop:** files dropped anywhere on the dashboard land in `inbox/` the same way, and a line at the bottom
+  says what arrived (`useFiles('inbox/*')` lists them). To take drops yourself (a drop zone for receipts that then runs
+  an action), call `event.preventDefault()` in its `onDragOver` and `onDrop`, and pass `event.dataTransfer.files` to
+  `importDropped(files, { accept })`, which returns what landed. `ImportButton` takes drops on itself already.
+- **Export:** `exportFile({ name: 'q3-report.csv', data })` shows the Save dialog with that name and writes `data`
+  (text, a `Uint8Array` or an `ArrayBuffer`, up to 5 MB) where the user saves it. `exportFile({ name, from:
+  'reports/q3.pdf' })` copies a file of the folder instead, at any size. It returns the path it saved to, or `null` when
+  the user cancels; `openExported({ path })` opens it in its default app and `revealExported({ path })` shows it in
+  Explorer or Finder. Both refuse any path an export of this dashboard didn't write.
+- **The kit:** `ImportButton accept? multiple? title? onImport?` (multiple by default; `onImport` gets the files) and
+  `ExportButton name data? from? onExport?` (`data` may be a function, so a CSV of what's on screen is made at the
+  click; once saved, it says where, with Open and Show in folder).
+- **Not a way out:** an import or export never sends anything anywhere. Emailing or uploading a file is still a gated
+  step or action, like any send or publish. Never ask the user to paste a file's contents as base64.
+- **The chat** can do the same: asked to bring in or save a file, its agent opens the same dialog, and the user picks.
 
 ## The kit
 
@@ -377,6 +406,8 @@ with `Notice tone="failed"`). Runs they start appear in `useRuns` and the `RunPa
   red and green.
 - `GateCard run gate stepTitle`: one waiting gate as a decision card, with Approve and Reject for any gate kind.
   `Approvals` lists everything that waits.
+- `ImportButton accept? multiple? title? onImport?` and `ExportButton name data? from? onExport?`: files in and out
+  through the app's dialogs (Files from outside the suite, above).
 - `Schedules workflow? propose?`, `ProposeScheduleButton workflow? cron? title? inputs?`, `Parameters`, `ChangeHistory`,
   `Feedback runId`, `RunProblem run` (a failed run said plainly, with Try again).
 - **Agent plumbing**, for an Activity page or a sheet if at all: `TaskButton title prompt agents?`, `Stages runId?`,
@@ -396,7 +427,8 @@ state, so it doesn't empty while it slides out), `Toolbar end?` with `SearchInpu
 `LinkIcon`, `NewspaperIcon`, `LightbulbIcon`, `TrendingUpIcon`, `EyeIcon`, `UsersIcon`, `MailIcon`, `CalendarIcon`,
 `TagIcon`, `GlobeIcon`, `BriefcaseIcon`, `LayersIcon`, `ActivityIcon`, `SettingsIcon`, `SearchIcon`, `FilterIcon`,
 `ChartIcon`, `TableIcon`, `InboxIcon`, `PenIcon`, `SlidersIcon`, `PlayIcon`, `StopIcon`, `CheckIcon`, `XIcon`,
-`FileIcon`, `FolderIcon`, `OpenIcon`, `CopyIcon`, `UndoIcon`, `MessageIcon`, `TerminalIcon`, `ClockIcon` and more.
+`FileIcon`, `FolderIcon`, `OpenIcon`, `CopyIcon`, `UndoIcon`, `MessageIcon`, `TerminalIcon`, `ClockIcon`,
+`UploadIcon`, `DownloadIcon` and more.
 
 **Formatters:** `formatMoney(amount, currency)`, `formatUsd`, `formatCount`, `formatNumber`, `formatDuration`,
 `formatAgo`, `formatBytes`, `plural`, `formatValue(value, field?)` (a record field as a cell shows it), `runTitle`,
@@ -882,6 +914,9 @@ draft.
 - No workers, WebAssembly, `eval` or `new Function`. Heavy work belongs in an action or a workflow.
 - Only your compiled `dashboard/` code runs: no `<script>` tags, no code from the network, no embedded frames.
 - PDFs and other documents show as file rows with Open (the system's viewer); they can't be embedded.
+- No downloads (`<a download>`, blob links): files go out with `exportFile`. Bring files in with `importFiles` or a
+  drop rather than a file input, whose bytes you'd have to copy in through `writeFile` 5 MB at a time (Files from
+  outside the suite, above).
 - Don't change `location` or navigate; `https://` links open in the user's browser (`<a href target="_blank">`).
 - A `<form onSubmit>` works (Enter submits it), but a form never submits anywhere: call `event.preventDefault()` in
   the handler and send what it holds through the SDK.

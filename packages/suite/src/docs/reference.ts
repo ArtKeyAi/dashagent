@@ -254,6 +254,7 @@ export function suiteReference(fuller: FullerExample): string {
     "- **Where it sits:** beside `AGENTS.md` (the SOP), `agents/` (the subagents) and `dashboard/` (the suite's own app). In a project with the developer's files at the top, that's `suite/suite.yaml`.",
     '- **Checked as you type:** editors complete and check it with `suite.schema.json` (JSON Schema draft-07), generated from the same source as this page.',
     "- **Rules** under a key are checks JSON Schema can't express. The app checks them when it loads the suite, and so does the CLI's `validate`.",
+    "- **Files from the user's computer** land in `inbox/`, copied there when the user picks them in the app's Open dialog or drops them on the dashboard (AUTHORING.md, Files from outside the suite). No key declares it: actions, workflows and the dashboard read it like any folder.",
     '',
     'Rules for the whole file:',
     '',

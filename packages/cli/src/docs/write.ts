@@ -14,8 +14,8 @@ import { APP_NAME, CLI_NAME } from '../names';
 const TOPICS: Record<DocTopic, string> = {
   agents: 'How a coding agent works with the kit: the loop, the commands, the rules and the safety model. Read it first.',
   guide: 'Your first suite: from an empty folder to a suite running in the app.',
-  reference: 'suite.yaml: every key, with its type, default, rules and examples.',
-  authoring: "The dashboard: the SDK's hooks and functions, the kit's components and the style rules.",
+  reference: "suite.yaml: every key, with its type, default, rules and examples, and where the user's imported files land (inbox/).",
+  authoring: "The dashboard: the SDK's hooks and functions, files in and out through the app's Open and Save dialogs and drag and drop, the kit's components and the style rules.",
   cli: 'Every command: usage, flags, JSON fields and exit codes, and the shape of a problem.',
   'dev-log': 'The dev log: where it is, and every entry type with its fields.',
   examples: 'The worked examples: what each one shows, and where it is.',
