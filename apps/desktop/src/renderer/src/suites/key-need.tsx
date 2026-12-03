@@ -74,7 +74,7 @@ export function KeyNeedFix({ run, need, suiteName: given, extra }: { run: RunInf
         <p role="status" className="appear mt-2.5 flex min-w-0 items-start gap-1.5 text-caption text-fg-secondary">
           <Check className="mt-px size-3.5 shrink-0 text-status-running" strokeWidth={1.75} aria-hidden />
           <span className="min-w-0 [overflow-wrap:anywhere]">
-            {saved ? `Saved to your keychain and linked to ${suiteName}.` : `Your ${need.title} is set up now.`}
+            It’s in your keychain and linked to {suiteName}.
           </span>
         </p>
       ) : (

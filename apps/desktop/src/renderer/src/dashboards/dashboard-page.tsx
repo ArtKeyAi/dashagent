@@ -1,5 +1,5 @@
 import { isDeclined, type BuildProblem, type DashboardInfo, type SuiteDetail, type RunId, type RunInfo } from '@halfdesk/types';
-import { AppWindow, BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, MonitorUp, Pencil, Plug, RotateCw, Settings2, SquareTerminal, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { AppWindow, BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, KeyRound, MessageSquare, MonitorUp, Pencil, Plug, RotateCw, Settings2, SquareTerminal, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   Button,
@@ -1101,8 +1101,9 @@ function RunFailedNotice({ runs, suiteName, onConnect }: { runs: RunInfo[] | nul
   // A key it failed for: which one, what it's for, and its field right here; Connect opens on it too.
   if (latest.needsKey) {
     const need = latest.needsKey;
+    // Once the key is set up nothing is wrong any more: the red gives way to the key, and Run again is the one action.
     return (
-      <FloatingNotice tone="failed" onDismiss={() => setDismissed(latest.id)}>
+      <FloatingNotice {...(need.state === 'ready' ? { icon: KeyRound } : { tone: 'failed' as const })} onDismiss={() => setDismissed(latest.id)}>
         <p className="text-body text-fg [overflow-wrap:anywhere]">{keyNeedTitle(latest, need)}</p>
         <KeyNeedFix
           run={latest}
