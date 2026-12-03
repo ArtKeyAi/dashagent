@@ -4,6 +4,31 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Release builds talk to `https://api.halfdesk.io` and trust the official key: on `main`, installer built, not
+  installed** (2026-12-03, `suites\_fixes\release-wiring-brief.md`; your words: "the update url is
+  https://api.halfdesk.io/updates/stable"). How to release is in `RELEASING.md`.
+  - **`ac18cec`:**
+    - `OFFICIAL_KEYS` trusts `7f7dc3a669b6e0ba`.
+    - `MAIN_VITE_SERVER_URL=https://api.halfdesk.io` is set in CI's three build jobs and in a committed
+      `apps/desktop/.env.production`. CI fails if the bundle lacks it.
+    - The feed is `https://api.halfdesk.io/updates/stable/`.
+    - Settings → Publishing → **Use an existing key** takes the official private key (base64 PKCS#8 or PEM) straight
+      to the keychain, shows its id, and refuses any key that isn't official. A trusted key is never replaced.
+    - The chat tool `market_useSigningKey` opens the same field as a secure card.
+    - The token hint now names the server's real variable, `ADMIN_TOKEN`.
+  - **Decision:** only the installed app uses the built-in server. Development runs and test instances use
+    `HALFDESK_SERVER_URL` alone, so the suites' packaged test app never calls the real server; its Settings say
+    updates and the marketplace "aren't set up in this build". The update-test build keeps its local server.
+  - **The server** needs `SIGNING_KEYS={"7f7dc3a669b6e0ba":"xTQFbT76a5INaszu6odcQ5Lcy7Z73L6Vs9rZI9UYSvQ="}` in its
+    `api/.env`. The server repo and the VPS weren't touched, and nothing was released or uploaded.
+  - **The installer:** `C:\Users\Yossuf\dbo\apps\desktop\release\Halfdesk-Setup-0.1.0-x64.exe`, built from `eea5b13`
+    (which includes Fix Open Connect's work), 174,975,545 bytes, sha256 `2f1c8af9…e17f`. Not installed.
+  - **Checked:**
+    - type-check and the tests for market, chat and the updater rules;
+    - a local build carries the URL, and an environment value still overrides it;
+    - CI is green on `eea5b13`, where all three builds logged "Built with the server https://api.halfdesk.io" and
+      passed the update self-test.
+
 - **QA fixes for the platform: on `main`, installer built, not installed** (2026-12-02, the orchestrator's brief
   `suites\_fixes\app-brief.md`, from the real-user audit of the five suites).
   - **Kit and host (`65b2a55`):** a table's row-actions column never covers data (a fade and a › button show more
