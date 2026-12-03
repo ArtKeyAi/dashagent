@@ -258,7 +258,8 @@ export function runScript(run: ScriptRun): Promise<ScriptResult> {
       if (signal.aborted) return done({ ok: false, code: null, stopped: true, summary: out.last(), error: null });
       const ok = code === 0;
       const reason = err.last();
-      done({ ok, code, stopped: false, summary: out.last(), error: ok ? null : `Exited with code ${code ?? 'none'}${reason ? `: ${reason}` : '.'}` });
+      // Its own last words, as they are; the exit code only when it said nothing (it's in `code` for the log).
+      done({ ok, code, stopped: false, summary: out.last(), error: ok ? null : reason || `It stopped with exit code ${code ?? 'none'} and didn't say why.` });
     });
   });
 }
@@ -290,6 +291,8 @@ export interface ActionExecResult {
   summary: string | null;
   output: unknown;
   error: string | null;
+  /** Its exit code once it ended by itself; null when it was stopped, timed out or couldn't start. */
+  code?: number | null;
   /** Its record changes (`HALFDESK_RECORDS_OUT`), for the caller to apply when it succeeded. */
   changes: RecordChange[];
   /** Records lines it wrote that couldn't be read. */
@@ -360,7 +363,7 @@ export async function executeScript(exec: ActionExec): Promise<ActionExecResult>
     if (!result.ok) {
       // A script that said why it failed in its RESULT line is clearer than its exit code.
       const error = parsed.ok === false && summary ? summary : result.error === null ? null : scrub(result.error, secrets);
-      return { status: 'failed', summary, output, error, ...none };
+      return { status: 'failed', summary, output, error, code: result.code, ...none };
     }
     if (parsed.ok === false) return { status: 'failed', summary, output, error: summary ?? 'The action reported that it failed.', ...none };
     const read = files && records ? parseRecordsOut(readCapped(files.out, OUTPUT_FILE_LIMIT) ?? '', records.specs) : { changes: [], problems: [] };

@@ -116,9 +116,12 @@ export function Connect({
   suiteId: string;
   suiteName: string;
   data: RequirementsState;
-  /** A row to focus, with a sequence number so the same row can be asked for twice; null id means the first missing row. */
-  focus?: { id: string | null; seq: number } | null;
-  /** Why it opened, shown above the checklist ("The run didn't start…"). */
+  /**
+   * A row to focus, with a sequence number so the same row can be asked for twice; null id means the first missing row.
+   * `open`: a key a run failed for. Its field opens at once, focused, and the row stays marked until the next click.
+   */
+  focus?: { id: string | null; seq: number; open?: boolean } | null;
+  /** Why it opened, shown above the checklist ("The run didn't start…", "SEO Studio needs your Ahrefs API key…"). */
   reason?: string | null;
   /** Opened from the keyboard: no first-show stagger. */
   instant?: boolean;
@@ -258,11 +261,23 @@ export function Connect({
     const index = ordered.findIndex((item) => item.id === id);
     if (index < 0) return;
     setActive(index);
-    requestAnimationFrame(() => {
+    const item = ordered[index]!;
+    const open = focus.open && item.kind === 'key' && item.state !== 'met';
+    if (open) setExpanded({ id: item.id, editor: 'key', instant: true });
+    let frames = 0;
+    const settle = () => {
       const row = list.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id!)}"]`);
-      row?.scrollIntoView({ block: 'nearest' });
-      row?.focus({ preventScroll: true });
-    });
+      // The field renders a frame after the editor opens: wait for it, a few frames at most.
+      const field = open ? row?.querySelector<HTMLElement>('[data-editor] input:not([type=hidden]), [data-editor] button') : null;
+      if (open && !field && ++frames < 6) return void requestAnimationFrame(settle);
+      row?.scrollIntoView({ block: focus.open ? 'center' : 'nearest' });
+      if (row && focus.open) {
+        row.dataset['marked'] = '';
+        window.addEventListener('pointerdown', () => delete row.dataset['marked'], { once: true, capture: true });
+      }
+      (field ?? row)?.focus({ preventScroll: true });
+    };
+    requestAnimationFrame(settle);
   }, [focus?.seq, shown]);
 
   // Ctrl+Enter: Run once nothing required is missing; before that, Connect everything (and Start in its confirm).
@@ -781,7 +796,7 @@ export function Connect({
 
   return (
     <div ref={root} className="@container flex min-w-0 flex-col gap-6">
-      {reason && !ready && <Notice icon={Info}>{reason}</Notice>}
+      {reason && (!ready || focus?.open) && <Notice icon={Info}>{reason}</Notice>}
 
       <div className={cn('flex min-h-8 min-w-0 items-center justify-between gap-x-3 gap-y-2', running ? 'flex-nowrap' : 'flex-wrap')}>
         {running ? (
@@ -940,7 +955,7 @@ export function Connect({
                       onClose={() => setExpanded(null)}
                     >
                       {expanded?.id === item.id ? (
-                        <div className={cn(!expanded.instant && 'appear')}>
+                        <div data-editor className={cn(!expanded.instant && 'appear')}>
                           {expanded.editor === 'agents' ? (
                             <div className="mt-3 rounded-sm border border-border bg-bg-subtle px-3 py-2.5">
                               <AgentServers
@@ -1193,6 +1208,8 @@ function Row({
       style={delay !== null ? { transitionDelay: `${delay}ms` } : undefined}
       className={cn(
         'grid min-w-0 grid-cols-[16px_minmax(0,1fr)] gap-x-3 border-b border-border py-3 focus-visible:rounded-xs focus-visible:outline-offset-[-2px]',
+        // Opened on this row for a run that failed for it: the focus ring marks it until the next click.
+        'data-marked:rounded-xs data-marked:outline-2 data-marked:outline-offset-[-2px] data-marked:outline-solid data-marked:outline-focus',
         // The action column keeps one width, so a row's text doesn't reflow when its action changes.
         '@min-[520px]:grid-cols-[16px_minmax(0,1fr)_minmax(13rem,auto)]',
         delay !== null &&
@@ -1236,7 +1253,8 @@ function Row({
           </p>
         ) : (
           item.why && (
-            <p dir="auto" className="mt-0.5 line-clamp-2 text-caption text-fg-tertiary [overflow-wrap:anywhere]" title={item.why}>
+            // Whole while its field is open: it says where to get the key.
+            <p dir="auto" className={cn('mt-0.5 text-caption text-fg-tertiary [overflow-wrap:anywhere]', editor !== 'key' && 'line-clamp-2')} title={item.why}>
               {item.why}
             </p>
           )

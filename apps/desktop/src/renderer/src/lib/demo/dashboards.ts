@@ -313,7 +313,8 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
       case 'records.history':
         return ask(method, params);
       case 'approvals.show':
-        throw new Error('approvals.show is answered by the app, not the orchestrator.');
+      case 'connect.show':
+        throw new Error(`${method} is answered by the app, not the orchestrator.`);
       case 'runs.estimate':
         return ask('runs.estimate');
       case 'runs.undo':

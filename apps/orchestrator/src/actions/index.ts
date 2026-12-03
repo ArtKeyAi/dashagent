@@ -23,6 +23,7 @@ import { createSecrets, type SecretsCache } from '../dashboards/secrets';
 import { callUpstreamTool } from '../mcp-proxy';
 import { outcomesSpec } from '../records';
 import { declaredKeyValues } from '../runs/keys';
+import { needText } from './key-need';
 import { watchWrites } from '../runs/writes';
 import { effectiveFor } from '../suites/safety';
 import { readSetup } from '../suites/setup';
@@ -155,6 +156,10 @@ async function quickScript(ctx: ServiceContext, folder: string, suite: Suite, ac
   const withheld = withheldFor({ keys: effective.reservedKeys, servers: effective.reservedServers }, { kind: 'action', name: action.name }, false).keys;
   const keys = await declaredKeyValues(suite.declares, readSetup(ctx.dataDir, suiteId), ctx.keychain, withheld);
   if (keys.problems.length > 0) return failed(`The action can't start: ${keys.problems.join(' ')}`);
+  // A key it can't run without (`needs`) that it didn't get: say which, and don't run it.
+  const missing = action.needs.find((name) => keys.values[name] === undefined);
+  const key = missing ? suite.declares.keys.find((item) => item.name === missing) : undefined;
+  if (key) return failed(needText(action.title, key));
   const real = realpathSync.native(folder);
   const file = actionFile(real, action.run as string);
   const dir = mkdtempSync(join(tmpdir(), 'dash-act-'));

@@ -57,8 +57,6 @@ export interface ActionOutcome {
   changes: Array<{ collection: string; op: 'upsert' | 'delete'; id: string | null }>;
 }
 
-const EXIT_CODE = /Exited with code (-?\d+)/;
-
 export async function executeAction({
   folder,
   suite,
@@ -123,9 +121,8 @@ export async function executeAction({
       const summary = note && result.summary ? `${result.summary} (${note})` : (note ?? result.summary);
       outcome = { ok: true, summary, output: result.output, error: null, exitCode: 0, ms: Date.now() - started, changes: applied };
     } else {
-      const code = EXIT_CODE.exec(result.error ?? '')?.[1];
       const error = result.error ?? 'The action was stopped.';
-      outcome = { ok: false, summary: result.summary, output: result.output, error, exitCode: code === undefined ? null : Number(code), ms: Date.now() - started, changes: [] };
+      outcome = { ok: false, summary: result.summary, output: result.output, error, exitCode: result.code ?? null, ms: Date.now() - started, changes: [] };
     }
   } catch (cause) {
     outcome = { ok: false, summary: null, output: null, error: (cause as Error).message, exitCode: null, ms: Date.now() - started, changes: [] };

@@ -48,7 +48,7 @@ describe('script interpreters', () => {
     const result = await run('hello.py', "import sys\nprint('caf\\u00e9 ' + ' '.join(sys.argv[1:]))\n", ['x y']);
     expect(result).toMatchObject({ ok: true, summary: 'café x y' });
     const failed = await run('fail.py', "import sys\nprint('half done')\nsys.exit('no input file')\n", []);
-    expect(failed).toMatchObject({ ok: false, code: 1, summary: 'half done', error: 'Exited with code 1: no input file' });
+    expect(failed).toMatchObject({ ok: false, code: 1, summary: 'half done', error: 'no input file' });
     expect(failed.log).toContain('no input file');
   });
 });

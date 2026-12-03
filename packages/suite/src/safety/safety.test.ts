@@ -27,6 +27,7 @@ const action = (name: string, extra: Partial<SuiteAction> = {}): SuiteAction => 
   quick: false,
   gate: null,
   keys: [],
+  needs: [],
   timeoutSeconds: 600,
   hash: `hash-${name}`,
   ...extra,

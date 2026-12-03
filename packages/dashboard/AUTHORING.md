@@ -347,6 +347,7 @@ with `Notice tone="failed"`). Runs they start appear in `useRuns` and the `RunPa
 | `stopRun({ runId })`, `resumeRun({ runId })` | A resumed run continues where it stopped (a bundle item from its first missing part) |
 | `undoLastRun()` | Undoes the run with `canUndo`, the last one that changed files: puts its files back (not what it sent or published) |
 | `showApproval({ runId, stepId })` | Opens the app's approval sheet on a gate; the user's click there decides it |
+| `showConnect({ key? })` | Opens the suite's Connect in the app, on that declared key (a run's `needsKey.name`): the user pastes it in the app's own field, never in the dashboard. `RunProblem` and `ActionButton` offer it for a run that failed for a key |
 | `decide({ runId, stepId, decision, comment? })` | Decides any of the suite's waiting gates, money, publish, send and delete included; the run records it as the dashboard's |
 | `upsertRecord({ collection, id?, fields })`, `deleteRecord({ collection, id })` | Changes rows; kept in each row's history, by the dashboard |
 | `answer({ runId, requestId, answer })` | Answers an agent's permission or question request |

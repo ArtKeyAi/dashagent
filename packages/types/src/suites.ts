@@ -521,6 +521,27 @@ export const GatedAction = z.object({
 });
 export type GatedAction = z.infer<typeof GatedAction>;
 
+/**
+ * A key a run needed and didn't have (the brief "Open Connect must land on the key"): one the action declares under
+ * `needs` that isn't set up, or a declared key the script's own failure names. Read live, so once the key is saved
+ * anywhere its state is `ready` and the run can be tried again.
+ */
+export const KeyNeed = z.object({
+  /** The declared key, by its environment variable name, such as `AHREFS_API_KEY`. */
+  name: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  /** Where to get one: the first https link in its description. */
+  link: z.string().nullable(),
+  /** `notLinked`: no keychain key chosen; `notStored`: linked to one that isn't in the keychain; `ready`: set up since. */
+  state: z.enum(['notLinked', 'notStored', 'ready']),
+  /** The keychain key it's linked to. */
+  boundTo: z.string().nullable(),
+  /** The actions that need it: those that declare it under `needs`, and the one that failed for it. */
+  actions: z.array(z.object({ name: z.string(), title: z.string() })),
+});
+export type KeyNeed = z.infer<typeof KeyNeed>;
+
 /** An ad-hoc task (M5b): an instruction, inputs and the subagents it may use. No subagents: the orchestrator works alone (M5's task). */
 export const RunTask = z.object({
   title: z.string(),
@@ -596,6 +617,8 @@ export const RunInfo = z.object({
   outputs: z.array(OutputFile),
   feedback: z.array(Feedback),
   error: z.string().nullable(),
+  /** A key it failed for: the app offers a field for it in place, and Connect opens on it. Absent: none. */
+  needsKey: KeyNeed.nullable().optional(),
   canResume: z.boolean(),
   /** See `undoState`: at most one run of a suite can be undone at a time. */
   canUndo: z.boolean(),
@@ -706,6 +729,8 @@ export const ChatItem = z.discriminatedUnion('type', [
     requestId: z.string(),
     name: z.string(),
     label: z.string().nullable(),
+    /** A suite's declared key: the card says what it's for, and links the saved key to the suite. */
+    suite: z.object({ id: SuiteId, name: z.string(), why: z.string().nullable() }).optional(),
     state: z.enum(['pending', 'saved', 'cancelled']),
     at: z.number(),
   }),

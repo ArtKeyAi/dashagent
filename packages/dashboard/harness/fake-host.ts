@@ -276,6 +276,10 @@ export function createFakeHost(
       log(`The app's approval sheet opened on “${gate.spec.label ?? stepId}”`);
       return {};
     },
+    'connect.show': ({ key }) => {
+      log(key ? `The app's Connect opened on ${key}` : "The app's Connect opened");
+      return {};
+    },
     'runs.answer': ({ runId, requestId }) => {
       const current = find(runId);
       put({ ...current, requests: current.requests.filter((r) => r.requestId !== requestId) });

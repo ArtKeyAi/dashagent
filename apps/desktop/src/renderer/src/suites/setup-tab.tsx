@@ -98,7 +98,7 @@ export function SetupTab({
   suite: SuiteDetail;
   state: SetupState;
   onRun?: (fromKeyboard: boolean) => void;
-  focus?: { id: string | null; seq: number } | null;
+  focus?: { id: string | null; seq: number; open?: boolean } | null;
   reason?: string | null;
 }) {
   const { requirements } = state;

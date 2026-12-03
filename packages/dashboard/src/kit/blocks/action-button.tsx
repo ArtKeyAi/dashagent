@@ -1,7 +1,10 @@
 import type { InputValue, RecordRow } from '@halfdesk/types';
-import { cn, LoadingButton, Popover, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipTrigger, type ButtonProps } from '@halfdesk/ui';
+import { Button, cn, LoadingButton, Popover, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipTrigger, type ButtonProps } from '@halfdesk/ui';
 import { useState, type ReactNode } from 'react';
+import { useRun } from '../../react/hooks';
+import { XIcon } from '../icons';
 import { ActionFormBody, ActionOutcome, useActionCall } from './action-form';
+import { KeyNeeded } from './run-problem';
 import { draftOf, validate } from './fields';
 import { FIT_LABEL, RunInPlaceLabel, sameInputs, sameRow, useButtonRun, useRunInPlace } from './task-button';
 
@@ -36,6 +39,10 @@ export function ActionButton({
 }) {
   const call = useActionCall(name, { inputs, collection, record });
   const { info, fields, given, why, busy, quick, error, run, dismiss } = call;
+  // The run this click started: when it failed for a key, the key and the way to add it show under the button.
+  const started = useRun(call.runId).data;
+  const [cleared, setCleared] = useState<string | null>(null);
+  const keyRun = started?.status === 'failed' && started.needsKey && started.id !== cleared ? started : null;
   const going = useButtonRun(
     (item) => item.kind === 'action' && item.action?.name === name && sameRow(item, collection, record) && sameInputs(item, inputs),
   );
@@ -111,6 +118,16 @@ export function ActionButton({
         </PopoverContent>
       </Popover>
       <ActionOutcome title={info?.title ?? name} quick={quick} error={error ?? inPlace.error} onDismiss={dismiss} />
+      {keyRun && !going && (
+        <div className="flex w-full min-w-0 max-w-96 items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <KeyNeeded run={keyRun} />
+          </div>
+          <Button variant="ghost" size="sm" className="size-7 shrink-0 p-0" aria-label="Dismiss the result" onClick={() => setCleared(keyRun.id)}>
+            <XIcon aria-hidden className="size-3.5" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { isDeclined, type RunInfo } from '@halfdesk/types';
 import { LoadingButton, Notice } from '@halfdesk/ui';
 import { useState } from 'react';
-import { resumeRun } from '../../react/actions';
+import { resumeRun, showConnect } from '../../react/actions';
 import { errorMessage } from './util';
 
 /**
@@ -35,6 +35,7 @@ export function RunProblem({ run }: { run: RunInfo }) {
       setBusy(false);
     }
   };
+  if (run.needsKey) return <KeyNeeded run={run} />;
   // The button sits under the words, not beside them: a long step title and its error need the full width.
   return (
     <Notice tone="failed">
@@ -49,6 +50,46 @@ export function RunProblem({ run }: { run: RunInfo }) {
       {run.canResume && (
         <LoadingButton size="sm" className="mt-2.5" loading={busy} onClick={() => void retry()}>
           Try again
+        </LoadingButton>
+      )}
+    </Notice>
+  );
+}
+
+/**
+ * A run that failed for a key (`run.needsKey`): which key, what it's for, and a button that opens the app's own field
+ * for it (`showConnect`), since a dashboard never holds a key. Once the key is set up, Run again goes on from there.
+ * Renders nothing for a run that didn't fail for a key. `RunProblem` and `ActionButton` show it themselves.
+ */
+export function KeyNeeded({ run }: { run: RunInfo }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const need = run.status === 'failed' ? run.needsKey : null;
+  if (!need) return null;
+  const action = run.action?.title ?? need.actions[0]?.title ?? 'This run';
+  const ready = need.state === 'ready';
+  const act = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (ready) await resumeRun({ runId: run.id });
+      else await showConnect({ key: need.name });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Notice tone="failed">
+      <p className="text-body text-fg wrap-anywhere">
+        {ready ? `Your ${need.title} is set up` : `${action} needs your ${need.title}`}
+      </p>
+      {!ready && need.description && <p className="mt-0.5 text-caption text-fg-secondary wrap-anywhere">{need.description}</p>}
+      {error && <p className="mt-1 text-caption text-fg-secondary wrap-anywhere">{error}</p>}
+      {(!ready || run.canResume) && (
+        <LoadingButton size="sm" className="mt-2.5" loading={busy} onClick={() => void act()}>
+          {ready ? `Run ${action} again` : `Add your ${need.title}`}
         </LoadingButton>
       )}
     </Notice>

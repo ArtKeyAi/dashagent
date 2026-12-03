@@ -293,7 +293,8 @@ describe('chat service', () => {
     await fake.idle();
 
     const keysSet = fake.tool('keys_set');
-    expect(Object.keys(keysSet.inputSchema['properties'] as object)).toEqual(['name', 'label']);
+    // No field for a value: a name, a label, and the suite a declared key belongs to.
+    expect(Object.keys(keysSet.inputSchema['properties'] as object)).toEqual(['name', 'label', 'suite']);
     // Even if the agent sends a value, it goes nowhere.
     expect(await keysSet.run({ name: 'OPENAI_API_KEY', label: 'OpenAI', value: 'sk-not-a-real-key' }, new AbortController().signal)).toBe(KEY_REPLY);
     const card = fake.items().find((item) => item.type === 'keyInput');

@@ -30,13 +30,14 @@ export const DevStatus = z.object({
 export type DevStatus = z.infer<typeof DevStatus>;
 
 /**
- * The SDK calls the app answers itself, never the orchestrator: opening a folder file, the approval sheet, and files
+ * The SDK calls the app answers itself, never the orchestrator: opening a folder file, the approval sheet, Connect, and files
  * from outside the suite (2026-12-03), which go through main's Open and Save dialogs.
  */
 export const HOST_SDK_METHODS = [
   'files.open',
   'files.reveal',
   'approvals.show',
+  'connect.show',
   'files.import',
   'files.importDropped',
   'files.export',

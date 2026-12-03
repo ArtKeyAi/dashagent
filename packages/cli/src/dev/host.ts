@@ -206,6 +206,9 @@ export function createDevHost(options: DevHostOptions) {
       case 'approvals.show':
         options.showSheet?.(checked.params);
         return {};
+      // The app's Connect, where the user pastes a key: the dev page has none (keys come from keys.env).
+      case 'connect.show':
+        return {};
       case 'runs.decide':
         return runs.decide(checked.params.runId, checked.params.stepId, checked.params.decision, checked.params.comment, 'dashboard');
       case 'runs.answer':

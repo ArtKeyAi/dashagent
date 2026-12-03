@@ -380,6 +380,7 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     const paused = record.endedAt === null ? 0 : Math.max(0, now() - record.endedAt);
     Object.assign(record, { status: 'running', error: null, endedAt: null, gates, pausedMs: (record.pausedMs ?? 0) + paused });
     delete record.held;
+    delete record.needsKey;
     changed(record, true);
     launch(kit, record);
     return info(record);

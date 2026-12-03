@@ -242,6 +242,11 @@ export const dashboardSdk = {
    * Handled by the host. A dashboard may also decide any of its gates itself with `runs.decide` (2026-11-30).
    */
   'approvals.show': { params: z.object({ runId: RunId, stepId: z.string() }), result: none },
+  /**
+   * Opens the suite's Connect in the app, on one declared key when `key` names it (a run that failed for it): the
+   * user pastes it in the app's own field, never in the dashboard. Handled by the host.
+   */
+  'connect.show': { params: z.object({ key: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/).optional() }), result: none },
   'runs.decide': {
     params: z.object({ runId: RunId, stepId: z.string(), decision: z.enum(['approve', 'reject']), comment: z.string().max(4000).optional() }),
     result: RunInfo,

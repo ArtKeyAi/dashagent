@@ -47,7 +47,15 @@ export type ChatPart = { key: string; at: number } & (
   /** M6b: a suggested dashboard update's record card; it loads and follows the suggestion itself. */
   | { type: 'suggestion'; suggestionId: string; suiteId: string }
   | { type: 'confirm'; requestId: string; title: string; detail: string | null; state: 'pending' | 'confirmed' | 'cancelled' }
-  | { type: 'keyInput'; requestId: string; name: string; label: string | null; state: 'pending' | 'saved' | 'cancelled' }
+  | {
+      type: 'keyInput';
+      requestId: string;
+      name: string;
+      label: string | null;
+      /** A suite's declared key: the card says what it's for and links what it saves. */
+      suite?: { id: string; name: string; why: string | null };
+      state: 'pending' | 'saved' | 'cancelled';
+    }
   | { type: 'notice'; level: 'info' | 'error'; text: string }
 );
 
@@ -106,7 +114,7 @@ export function applyItem(log: ChatMessage[], item: ChatItem): ChatMessage[] {
       return replaceCard(log, item.requestId, card) ?? addPart(log, item.at, card);
     }
     case 'keyInput': {
-      const card = { type: 'keyInput' as const, requestId: item.requestId, name: item.name, label: item.label, state: item.state };
+      const card = { type: 'keyInput' as const, requestId: item.requestId, name: item.name, label: item.label, ...(item.suite ? { suite: item.suite } : {}), state: item.state };
       return replaceCard(log, item.requestId, card) ?? addPart(log, item.at, card);
     }
     case 'notice':

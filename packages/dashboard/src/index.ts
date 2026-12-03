@@ -32,6 +32,7 @@ export {
   runTask,
   saveParameters,
   showApproval,
+  showConnect,
   sortRuns,
   startRun,
   stepTitle,

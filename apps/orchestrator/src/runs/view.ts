@@ -16,8 +16,10 @@ import {
   type RunRecord,
 } from '@halfdesk/suite';
 import { undoState, type CostEstimate, type RouteInfo, type RunInfo, type RunStep, type UndoFacts } from '@halfdesk/types';
+import { keyNeedOf } from '../actions/key-need';
 import type { ServiceContext } from '../context';
 import type { ChangedFile, Checkpoints } from '../suites/checkpoints';
+import { readSetup } from '../suites/setup';
 import type { SuiteEntry } from '../suites/store';
 import type { RoutedResult } from './files';
 import type { History } from './history';
@@ -226,6 +228,11 @@ export function createRunView({
       scheduleId: record.scheduleId ?? null,
       held: record.held ?? null,
       outcome: record.outcome ?? null,
+      // Read live, so a key saved since (anywhere) says so here and the run offers to go again.
+      needsKey:
+        record.needsKey && suite && record.status === 'failed'
+          ? keyNeedOf(suite, record.needsKey, readSetup(context.dataDir, record.suiteId), context.settings.get().keys.map((key) => key.name), record.action?.name ?? null)
+          : null,
     };
   }
 

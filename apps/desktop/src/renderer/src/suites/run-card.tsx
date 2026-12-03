@@ -12,6 +12,7 @@ import { openAppPage } from '@/lib/navigate';
 import { formatDuration } from '@/lib/format';
 import { formatAgo, formatCount } from '@halfdesk/ui';
 import { cn } from '@halfdesk/ui';
+import { KeyNeedFix, keyNeedTitle } from './key-need';
 import { actionTarget, agentNames, groupLabels, heldUntil, isActive, isHeld, modeLabel, needsSetup, runMarkOf, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts, type Mark } from './describe';
 
 /** The step a failed run stopped on, by its title (M6b). */
@@ -229,7 +230,16 @@ function RunView({
           {actionError}
         </Notice>
       )}
-      {run.error && (
+      {run.status === 'failed' && run.needsKey ? (
+        // A key it failed for: named, with what it's for and its field right here, instead of a page to go find it on.
+        <section aria-label={keyNeedTitle(run, run.needsKey)} className="mt-3 flex min-w-0 items-start gap-2">
+          <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="text-body text-fg [overflow-wrap:anywhere]">{keyNeedTitle(run, run.needsKey)}</p>
+            <KeyNeedFix run={run} need={run.needsKey} />
+          </div>
+        </section>
+      ) : run.error && (
         // Neutral even on a failed run: the run's dot and the failed step's dot already carry the red. M6b: it names the
         // step that didn't finish, and a missing tool, key or file points to Environment. A run you declined says so.
         <Notice

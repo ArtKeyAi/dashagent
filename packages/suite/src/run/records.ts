@@ -124,6 +124,8 @@ export const RunRecord = z.object({
   /** Commits in the suite's checkpoint history: before the run, the run's own changes, and its undo. */
   checkpoints: z.object({ before: z.string().nullable(), run: z.string().nullable(), undo: z.string().nullable() }),
   error: z.string().nullable(),
+  /** The declared key it failed for (`needs`, or named by the script's own failure). Cleared when it goes on. */
+  needsKey: z.string().optional(),
   // M5b, all optional so older records read unchanged.
   /** The workflow a suite run follows (`default` for the SOP). */
   workflow: z.string().nullable().optional(),

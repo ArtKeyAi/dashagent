@@ -16,6 +16,8 @@ export const ActionInfo = z.object({
   inputs: z.array(InputField),
   quick: z.boolean(),
   gate: GateSpec.nullable(),
+  /** Keys it can't run without (`needs`), by name. */
+  needs: z.array(z.string()).optional(),
   /** An MCP action's server and tool. */
   server: z.string().optional(),
   tool: z.string().optional(),

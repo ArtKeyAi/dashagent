@@ -17,6 +17,7 @@ export function actionInfo(action: SuiteAction): ActionInfo {
     inputs: action.inputs,
     quick: action.quick,
     gate: action.gate,
+    ...(action.needs.length > 0 ? { needs: action.needs } : {}),
     ...(action.mcp ? { server: action.mcp.server, tool: action.mcp.tool } : {}),
   };
 }

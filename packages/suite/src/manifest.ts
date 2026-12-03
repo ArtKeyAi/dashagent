@@ -299,6 +299,13 @@ const ManifestAction = z
       .array(EnvName)
       .optional()
       .meta({ description: 'Keys only this action gets, after its gate is approved. Every other process goes without them.' }),
+    needs: z
+      .array(EnvName)
+      .optional()
+      .meta({
+        description:
+          "Keys it can't run without. While one isn't set up, it doesn't run: the app asks for that key in place, with its title and description, and Connect opens on it.",
+      }),
     timeout: z.number().int().min(1).max(86_400).optional().meta({ description: 'How long it may run, in seconds.', default: 600 }),
   })
   .superRefine((action, context) => {
@@ -317,7 +324,7 @@ const ManifestAction = z
       `\`run\` is a file in the suite folder, outside ${[...NOT_ACTION_DIRS].map((dir) => `\`${dir}\``).join(', ')}.`,
       "Every `{{inputs.<id>}}` in `args` or `mcp.args` names one of the action's inputs.",
       "`mcp.server` is a server in `.mcp.json` or under the top-level `mcp`.",
-      'Its `keys` are declared under the top-level `keys`.',
+      'Its `keys` and `needs` are declared under the top-level `keys`.',
       'Only an action with a `money`, `publish`, `send` or `delete` gate can reserve keys.',
       'A key has one owner: two actions or subagents can\'t reserve the same one.',
     ],

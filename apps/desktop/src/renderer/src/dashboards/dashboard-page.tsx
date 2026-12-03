@@ -36,6 +36,7 @@ import { SuiteProblems } from '@/suites/suite-problems';
 import { SuiteSettings } from '@/suites/suite-settings';
 import { useSafety } from '@/suites/safety-card';
 import { hasSetup, SetupTab, useSuiteSetup, type SetupState } from '@/suites/setup-tab';
+import { keyNeedTitle, KeyNeedFix, needingAction } from '@/suites/key-need';
 import { useRuns } from '@/suites/use-runs';
 import { LearningNotices, useLearning } from '@/suites/learning';
 import { SchedulesSheet } from '@/schedules/suite-schedules';
@@ -140,6 +141,20 @@ export function DashboardPage({
     if (agentsOpen) setPanel(null);
   }, [agentsOpen]);
   const toggle = (next: Panel, fromKeyboard: boolean) => open(panel === next ? null : next, fromKeyboard);
+  // Connect, opened on a row: a key a run failed for (its field open and marked, with why), or the first missing one.
+  const [connectAt, setConnectAt] = useState<{ id: string | null; seq: number; open?: boolean; reason: string | null } | null>(null);
+  const openConnect = (key: string | null, fromKeyboard = false) => {
+    const declared = key ? suite.declares.keys.find((item) => item.name === key) : undefined;
+    const run = key ? runs?.find((item) => item.status === 'failed' && item.needsKey?.name === key) : undefined;
+    const action = run?.needsKey ? needingAction(run, run.needsKey) : null;
+    setConnectAt((current) => ({
+      id: declared ? `key:${declared.name}` : null,
+      seq: (current?.seq ?? 0) + 1,
+      open: Boolean(declared),
+      reason: declared ? `${suite.name} needs your ${declared.title}${action ? ` for ${action}` : ''}. Paste it below and save; it goes straight to your keychain.` : null,
+    }));
+    open('settings', fromKeyboard);
+  };
   const toggleApprovals = (fromKeyboard: boolean) => {
     setFocus(null);
     toggle('approvals', fromKeyboard);
@@ -150,8 +165,9 @@ export function DashboardPage({
       setFocus({ ...target, at: Date.now() });
       open('approvals', false);
     },
-    // A run the dashboard started was refused until something is connected: the settings sheet opens on Setup (Connect).
-    openConnect: () => open('settings', false),
+    // A run the dashboard started was refused until something is connected, or the frame asked (`connect.show`, on the
+    // key a run failed for): the settings sheet opens on Connect, at that key or the first missing row.
+    openConnect: (key) => openConnect(key ?? null),
   };
   const layer = (name: string) => (isOpen: boolean) => setLayers((current) => (current[name] === isOpen ? current : { ...current, [name]: isOpen }));
 
@@ -295,7 +311,14 @@ export function DashboardPage({
             suite={suite}
             settingsOpen={panel === 'settings' || panel === 'schedules' || panel === 'context'}
             onContext={(kb) => open('context', kb)}
-            onConnect={hasSetup(suite) ? (kb) => open('settings', kb) : null}
+            onConnect={
+              hasSetup(suite)
+                ? (kb) => {
+                    setConnectAt(null);
+                    open('settings', kb);
+                  }
+                : null
+            }
             onSettings={(kb) => open('settings', kb)}
             onSchedules={(kb) => open('schedules', kb)}
             onEdit={onEdit}
@@ -384,7 +407,7 @@ export function DashboardPage({
               {info.status === 'failed' && info.buildId && <BuildFailedNotice suite={suite} info={info} />}
               <FellBackNotice suite={suite} info={info} onDescribe={() => editRef.current?.focus()} />
               {frameError && <FrameErrorNotice suite={suite} info={info} error={frameError} onDismiss={() => setFrameError(null)} />}
-              <RunFailedNotice runs={runs} onConnect={hasSetup(suite) ? () => open('settings', false) : null} />
+              <RunFailedNotice runs={runs} suiteName={suite.name} onConnect={hasSetup(suite) ? (key) => openConnect(key) : null} />
 
               <SuggestionNotices flow={suggestions} />
               <LearningNotices suiteId={suite.id} learning={learning} />
@@ -450,7 +473,7 @@ export function DashboardPage({
           )}
           {panel === 'settings' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <SettingsSheet suite={suite} setup={setup} onSuite={onSuite} onRemoved={onRemoved} />
+              <SettingsSheet suite={suite} setup={setup} onSuite={onSuite} onRemoved={onRemoved} connectAt={connectAt} />
             </div>
           )}
           {panel === 'schedules' && (
@@ -794,11 +817,14 @@ function SettingsSheet({
   setup,
   onSuite,
   onRemoved,
+  connectAt,
 }: {
   suite: SuiteDetail;
   setup: SetupState;
   onSuite: (suite: SuiteDetail) => void;
   onRemoved: () => void;
+  /** The row Connect opens on, and why. */
+  connectAt: { id: string | null; seq: number; open?: boolean; reason: string | null } | null;
 }) {
   const { runs } = useRuns(suite.id);
   const running = runs?.[0] ? isActive(runs[0]) : false;
@@ -808,7 +834,7 @@ function SettingsSheet({
         // "Connect" everywhere: the More menu's item, the failed run's button and the suites' own words lead here.
         <section aria-label="Connect" className="border-b border-border">
           <h3 className="px-4 pt-4 text-label text-fg">Connect</h3>
-          <SetupTab suite={suite} state={setup} />
+          <SetupTab suite={suite} state={setup} focus={connectAt} reason={connectAt?.reason ?? null} />
         </section>
       )}
       <SuiteSettings suite={suite} running={running} onSuite={onSuite} onRemoved={onRemoved} />
@@ -1052,7 +1078,7 @@ function FrameErrorNotice({
  * suite that declares nothing to connect). A run you declined at a gate isn't one. Calm: the
  * failed tone on the card, the error as running text, and gone once dismissed or once a newer run starts.
  */
-function RunFailedNotice({ runs, onConnect }: { runs: RunInfo[] | null; onConnect: (() => void) | null }) {
+function RunFailedNotice({ runs, suiteName, onConnect }: { runs: RunInfo[] | null; suiteName: string; onConnect: ((key: string | null) => void) | null }) {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1072,6 +1098,27 @@ function RunFailedNotice({ runs, onConnect }: { runs: RunInfo[] | null; onConnec
       setBusy(false);
     }
   };
+  // A key it failed for: which one, what it's for, and its field right here; Connect opens on it too.
+  if (latest.needsKey) {
+    const need = latest.needsKey;
+    return (
+      <FloatingNotice tone="failed" onDismiss={() => setDismissed(latest.id)}>
+        <p className="text-body text-fg [overflow-wrap:anywhere]">{keyNeedTitle(latest, need)}</p>
+        <KeyNeedFix
+          run={latest}
+          need={need}
+          suiteName={suiteName}
+          extra={
+            onConnect && (
+              <Button size="sm" variant="ghost" className="-ml-2" onClick={() => onConnect(need.name)}>
+                Open Connect
+              </Button>
+            )
+          }
+        />
+      </FloatingNotice>
+    );
+  }
   return (
     <FloatingNotice tone="failed" onDismiss={() => setDismissed(latest.id)}>
       <p className="text-body text-fg">{step ? `${step.title} didn’t finish` : 'The latest run didn’t finish'}</p>
@@ -1086,7 +1133,7 @@ function RunFailedNotice({ runs, onConnect }: { runs: RunInfo[] | null; onConnec
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         {/* The suite's own Connect (More → Connect) when it declares what it needs; else the app's Environment. */}
         {needsSetup(why) && (
-          <Button size="sm" onClick={() => (onConnect ? onConnect() : openAppPage('environment'))}>
+          <Button size="sm" onClick={() => (onConnect ? onConnect(null) : openAppPage('environment'))}>
             {onConnect ? 'Open Connect' : 'Open Environment'}
           </Button>
         )}

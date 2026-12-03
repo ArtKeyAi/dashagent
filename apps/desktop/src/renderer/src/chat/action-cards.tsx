@@ -7,6 +7,7 @@ import { call, errorMessage } from '@/lib/data';
 import { cn } from '@halfdesk/ui';
 import { useChatActions } from './chat-context';
 import type { ChatPart } from './chat-log';
+import { freeKeyName, keyNameFor } from '@/suites/setup-schema';
 
 /** A one-line record of a card once it's answered. */
 function Answered({ icon: Icon, verb, children }: { icon: typeof Check; verb: string; children: ReactNode }) {
@@ -89,6 +90,7 @@ export function KeyCard({ part }: { part: Extract<ChatPart, { type: 'keyInput' }
   // Set once the keychain has the value, so a retry only tells the agent.
   const stored = useRef(false);
   const name = part.label ?? part.name;
+  const suite = part.suite ?? null;
 
   // Withdrawn after the card stored the value (the agent was stopped first): the key is still in the keychain.
   if (part.state === 'saved' || (part.state === 'cancelled' && stored.current)) {
@@ -108,7 +110,15 @@ export function KeyCard({ part }: { part: Extract<ChatPart, { type: 'keyInput' }
       if (!value) return;
       setStage('saving');
       try {
-        await call('keys.set', { name: part.name, value, label: part.label });
+        if (suite) {
+          // A suite's key: stored under a name no other key has (never replacing one other suites use), then linked.
+          const taken = new Set((await call('keys.list', {})).map((key) => key.name));
+          const keyName = freeKeyName(keyNameFor(part.name), taken);
+          await call('keys.set', { name: keyName, value, label: `${suite.name}: ${name}`.slice(0, 200) });
+          await call('suites.setSetup', { suiteId: suite.id, keys: { [part.name]: keyName } });
+        } else {
+          await call('keys.set', { name: part.name, value, label: part.label });
+        }
         stored.current = true;
         setValue('');
       } catch (failure) {
@@ -147,10 +157,11 @@ export function KeyCard({ part }: { part: Extract<ChatPart, { type: 'keyInput' }
         Waiting for you
       </p>
       <h3 id={titleId} className="mt-2 text-body font-medium text-fg [overflow-wrap:anywhere]">
-        Add your {name} key
+        {suite ? `Add your ${name}` : `Add your ${name} key`}
       </h3>
+      {suite?.why && <p className="mb-1 text-body text-fg [overflow-wrap:anywhere]">{suite.why}</p>}
       <p className="text-body text-fg-secondary">
-        It goes straight to your system keychain. The agent never sees it, and it isn't kept in this chat.
+        It goes straight to your system keychain{suite ? ` and is linked to ${suite.name}` : ''}. The agent never sees it, and it isn't kept in this chat.
       </p>
       <form onSubmit={save} className="mt-4">
         <label htmlFor={fieldId} className="mb-1.5 block text-label text-fg [overflow-wrap:anywhere]">

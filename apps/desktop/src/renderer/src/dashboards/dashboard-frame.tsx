@@ -24,8 +24,11 @@ export interface FrameOrigin {
 /** What the host lends the relay: its approval sheet (M5b D11). */
 export interface FrameHost {
   openApprovals: (target: { runId: RunId; stepId: string }) => void;
-  /** A run the dashboard started was refused until something is connected: the host opens Connect (Setup). */
-  openConnect?: () => void;
+  /**
+   * A run the dashboard started was refused until something is connected, or the frame asked (`connect.show`): the host
+   * opens Connect (Setup), on that key when one is named.
+   */
+  openConnect?: (key?: string) => void;
 }
 
 /** How long a frame may take to say it rendered before the host shows it anyway. */
@@ -470,6 +473,12 @@ async function answerHere(suiteId: SuiteId, method: HostSdkMethod, params: unkno
     case 'approvals.show': {
       const { runId, stepId } = params as SdkParams<'approvals.show'>;
       host.openApprovals({ runId: runId as RunId, stepId });
+      return {};
+    }
+    case 'connect.show': {
+      const { key } = params as SdkParams<'connect.show'>;
+      // Only a key the suite declares opens its row; anything else opens Connect at the first missing row.
+      host.openConnect?.(key);
       return {};
     }
     case 'files.open':

@@ -7,7 +7,7 @@ import type { InputValues, RecordFields } from '@halfdesk/types';
 import { callUpstreamTool } from '../mcp-proxy';
 import type { SuiteEntry } from '../suites/store';
 import { effectiveForRun } from '../runs/approve-all';
-import { readSetup } from '../suites/setup';
+import { boundKey, readSetup } from '../suites/setup';
 import { oneStepVersion, removeResult, runDir, saveResult } from '../runs/files';
 import { approvesAll, askCard, cleared, nextCallGateId, noteAction, noteAllowed, passGate } from '../runs/gates';
 import { declaredKeyValues } from '../runs/keys';
@@ -16,6 +16,7 @@ import type { RunOutcome } from '../runs/loop';
 import { otherRunsOf } from '../runs/others';
 import { watchWrites } from '../runs/writes';
 import { ACTION_CHANGED, actionTarget, recordsInput, startedByAgent, toolOutput } from './index';
+import { keyNamedIn, missingNeed, needText } from './key-need';
 
 /**
  * Tracked actions (M6d). Each goes, in order, through its pinned hash, its gate (`action:<name>#<k>`), Manual's card when
@@ -28,7 +29,8 @@ import { ACTION_CHANGED, actionTarget, recordsInput, startedByAgent, toolOutput 
 
 export type ActionCallResult =
   | { status: 'ok'; summary: string | null; output: unknown; error: null }
-  | { status: 'failed'; summary: string | null; output: unknown; error: string | null }
+  /** `needsKey`: the declared key it failed for, so the app can ask for it in place. */
+  | { status: 'failed'; summary: string | null; output: unknown; error: string | null; needsKey?: string }
   | { status: 'rejected'; error: string }
   | { status: 'stopped'; error: string }
   | { status: 'refused'; error: string };
@@ -57,6 +59,9 @@ async function invoke(kit: RunKit, record: RunRecord, state: Live, first: Suite,
   const target = actionTarget(name);
   const found = (suite: Suite) => suite.actions.find((action) => action.name === name) ?? null;
   if (!found(first)) return refused(`The action "${name}" isn't in the suite any more.`);
+  // A key it can't run without is asked for before its gate: nothing waits for approval that couldn't run.
+  const missing = await missingKey(kit, record.suiteId, first, found(first)!);
+  if (missing) return missing;
   let effective = await effectiveForRun(kit, record, first);
   if (effective.changedActions.has(name)) return refused(ACTION_CHANGED);
   const spec = effective.gate(target);
@@ -127,6 +132,24 @@ async function invoke(kit: RunKit, record: RunRecord, state: Live, first: Suite,
   return runTrackedScript(kit, record, state, suite, item, action, call, { withheld, secrets });
 }
 
+/**
+ * The first key the action declares under `needs` that isn't set up (unlinked, or linked to a keychain key that has no
+ * value), as a failed call that says so and names it; null when every one is there.
+ */
+async function missingKey(kit: RunKit, suiteId: string, suite: Suite, action: SuiteAction): Promise<ActionCallResult | null> {
+  if (action.needs.length === 0) return null;
+  const setup = readSetup(kit.dataDir, suiteId);
+  // What the script would get: the keychain's value for the key it's linked to.
+  const stored: string[] = [];
+  for (const name of action.needs) {
+    const bound = boundKey(setup, name);
+    if (bound && (await kit.context.keychain.get(bound)) !== null) stored.push(bound);
+  }
+  const name = missingNeed(action, setup, stored);
+  const key = name ? suite.declares.keys.find((item) => item.name === name) : undefined;
+  return key ? { status: 'failed', summary: null, output: null, error: needText(action.title, key), needsKey: key.name } : null;
+}
+
 /** The most of one input value a gate keeps for its card. */
 const CARD_VALUE_MAX = 2000;
 
@@ -187,7 +210,12 @@ async function runTrackedScript(
   }
   if (result.status === 'stopped') return { status: 'stopped', error: 'The run was stopped.' };
   const { summary, output } = result;
-  if (result.status === 'failed') return { status: 'failed', summary, output, error: result.error };
+  if (result.status === 'failed') {
+    // A script that checks its keys by itself: when its words name a declared key it didn't get, the app asks for it.
+    const unset = (key: string) => keys.values[key] === undefined && !options.withheld.includes(key);
+    const needsKey = result.error ? keyNamedIn(result.error, suite.declares.keys, unset) : null;
+    return { status: 'failed', summary, output, error: result.error, ...(needsKey ? { needsKey } : {}) };
+  }
   // Its record changes go to the run's own log, so undo takes them away.
   const skipped = [
     ...result.problems,
@@ -230,6 +258,7 @@ export async function driveAction(kit: RunKit, record: RunRecord, state: Live, s
   if (!name) return { ok: false, error: 'This run names no action.' };
   removeResult(kit.dataDir, record.suiteId, record.id, STEP);
   kit.history.resultsOf(record).delete(STEP);
+  delete record.needsKey;
   const startedAt = kit.now();
   const active: { startedAt: number; waitingFor: string | null } = { startedAt, waitingFor: null };
   state.active.set(STEP, active);
@@ -252,6 +281,7 @@ export async function driveAction(kit: RunKit, record: RunRecord, state: Live, s
       return 'rejected';
     }
     if (call.status === 'refused') return { ok: false, error: call.error };
+    if (call.status === 'failed' && call.needsKey) record.needsKey = call.needsKey;
     saveOutput(kit, record, call.output);
     const endedAt = kit.now();
     const result: StepResult = {

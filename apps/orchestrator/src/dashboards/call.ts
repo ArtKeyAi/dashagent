@@ -187,6 +187,7 @@ async function run(deps: CallDeps, detail: SuiteDetail, facts: CallFacts, checke
       return deps.decide(checked.params, { byDashboard: true });
     // The app opens its own approval sheet for this (the renderer answers it); reaching here, there's nothing to do.
     case 'approvals.show':
+    case 'connect.show':
       return {};
     case 'runs.answer':
       return context.call('runs.answer', checked.params, DASHBOARD);

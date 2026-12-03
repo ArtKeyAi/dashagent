@@ -56,6 +56,14 @@ export async function showApproval(options: SdkParams<'approvals.show'>): Promis
   await call('approvals.show', options);
 }
 
+/**
+ * Opens the suite's Connect in the app, on one declared key when `key` names it, such as the key a run failed for
+ * (`run.needsKey`). The user pastes the key in the app's own field: a dashboard never sees a key.
+ */
+export async function showConnect(options: SdkParams<'connect.show'> = {}): Promise<void> {
+  await call('connect.show', options);
+}
+
 /** Answers a step's permission or question request. */
 export async function answer(options: SdkParams<'runs.answer'>): Promise<void> {
   await call('runs.answer', options);

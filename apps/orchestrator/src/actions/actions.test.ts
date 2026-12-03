@@ -370,3 +370,62 @@ describe('schedule proposals', () => {
     await service.closeAll();
   }, 60_000);
 });
+
+describe('a key an action needs', () => {
+  const NEEDS: Record<string, string> = {
+    'AGENTS.md': '# SOP\n\nNothing to do.\n',
+    'agents/helper.md': '---\nname: helper\ndescription: Helps.\n---\nHelp.\n',
+    'suite.yaml': [
+      'name: Ratings',
+      'keys:',
+      "  RATING_KEY: { title: Ratings API key, description: 'Free. Unlocks ratings. Get one at https://ratings.example.com/keys.', required: false }",
+      'actions:',
+      '  rate:',
+      '    title: Check rating',
+      '    run: helpers/rate.mjs',
+      '    needs: [RATING_KEY]',
+      '  rate-alone:',
+      '    title: Check rating alone',
+      '    run: helpers/rate-alone.mjs',
+      '',
+    ].join('\n'),
+    // Leaves a mark when it runs at all.
+    'helpers/rate.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync('ran.txt', 'yes');\nconsole.log('RESULT: ok - rated');\n",
+    // Checks the key by itself, as older suites do.
+    'helpers/rate-alone.mjs': "if (!process.env.RATING_KEY) { console.error('Connect your free Ratings API key first (Connect, \"Ratings API key\").'); process.exit(1); }\n",
+  };
+
+  it("doesn't run the script while a key it declares under needs is missing, and says which, with its help", async () => {
+    const folder = join(base, 'ratings');
+    for (const [path, text] of Object.entries(NEEDS)) {
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), text);
+    }
+    const { service, call, suite, run, get } = await open(folder);
+    expect((await call<ActionInfo[]>('actions.list', { suiteId: suite.id })).find((action) => action.name === 'rate')?.needs).toEqual(['RATING_KEY']);
+
+    const result = await run('rate');
+    if (result.kind !== 'run') throw new Error('Expected a tracked run.');
+    const failed = await waitFor(() => get(result.run.id), (info) => info.status !== 'running');
+    expect(failed.status).toBe('failed');
+    expect(existsSync(join(folder, 'ran.txt'))).toBe(false);
+    expect(failed.error).toContain('Check rating needs your Ratings API key (RATING_KEY)');
+    expect(failed.needsKey).toEqual({
+      name: 'RATING_KEY',
+      title: 'Ratings API key',
+      description: 'Free. Unlocks ratings. Get one at https://ratings.example.com/keys.',
+      link: 'https://ratings.example.com/keys',
+      state: 'notLinked',
+      boundTo: null,
+      actions: [{ name: 'rate', title: 'Check rating' }],
+    });
+
+    // A script that checks by itself: its own words, without "Exited with code", and the key they name.
+    const alone = await run('rate-alone');
+    if (alone.kind !== 'run') throw new Error('Expected a tracked run.');
+    const done = await waitFor(() => get(alone.run.id), (info) => info.status !== 'running');
+    expect(done.error).toBe('Connect your free Ratings API key first (Connect, "Ratings API key").');
+    expect(done.needsKey).toMatchObject({ name: 'RATING_KEY', actions: [{ name: 'rate', title: 'Check rating' }, { name: 'rate-alone', title: 'Check rating alone' }] });
+    await service.closeAll();
+  }, 60_000);
+});

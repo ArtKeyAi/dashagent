@@ -582,6 +582,9 @@ A typed command that runs without a model: a file from the suite folder (`run`) 
 - **`keys`** · optional · list of text  
   Keys only this action gets, after its gate is approved. Every other process goes without them.  
   Format: use letters, digits and _, not starting with a digit.
+- **`needs`** · optional · list of text  
+  Keys it can't run without. While one isn't set up, it doesn't run: the app asks for that key in place, with its title and description, and Connect opens on it.  
+  Format: use letters, digits and _, not starting with a digit.
 - **`timeout`** · optional · whole number, 1–86400 · default `600`  
   How long it may run, in seconds.
 
@@ -593,7 +596,7 @@ Rules:
 - `run` is a file in the suite folder, outside `.git`, `.halfdesk`, `.claude`, `.codex`, `.opencode`, `.agents`, `node_modules`.
 - Every `{{inputs.<id>}}` in `args` or `mcp.args` names one of the action's inputs.
 - `mcp.server` is a server in `.mcp.json` or under the top-level `mcp`.
-- Its `keys` are declared under the top-level `keys`.
+- Its `keys` and `needs` are declared under the top-level `keys`.
 - Only an action with a `money`, `publish`, `send` or `delete` gate can reserve keys.
 - A key has one owner: two actions or subagents can't reserve the same one.
 

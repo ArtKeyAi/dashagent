@@ -63,6 +63,8 @@ export interface SuiteAction {
   gate: GateSpec | null;
   /** Keys only this action gets, after its gate. */
   keys: string[];
+  /** Keys it can't run without: it doesn't start while one isn't set up. */
+  needs: string[];
   timeoutSeconds: number;
   /** sha256 of a script action's file, or null (an MCP action, or a missing file: a problem). */
   hash: string | null;
@@ -337,8 +339,10 @@ async function loadActions(folder: string, manifest: Manifest, servers: Set<stri
     if (action.mcp && !servers.has(action.mcp.server)) {
       problems.push({ file: MANIFEST_FILE, line: lineOf([...at, 'mcp', 'server']), message: `There is no MCP server "${action.mcp.server}" in .mcp.json or under mcp.` });
     }
-    for (const key of action.keys ?? []) {
-      if (!manifest.keys?.[key]) problems.push({ file: MANIFEST_FILE, line: lineOf([...at, 'keys']), message: `${key} isn't declared under keys.` });
+    for (const field of ['keys', 'needs'] as const) {
+      for (const key of action[field] ?? []) {
+        if (!manifest.keys?.[key]) problems.push({ file: MANIFEST_FILE, line: lineOf([...at, field]), message: `${key} isn't declared under keys.` });
+      }
     }
     const inputs = toFields(action.inputs);
     for (const text of templates([action.args ?? [], action.mcp?.args ?? {}])) {
@@ -361,6 +365,7 @@ async function loadActions(folder: string, manifest: Manifest, servers: Set<stri
       quick: action.quick ?? false,
       gate: gateOf(action.gate),
       keys: action.keys ?? [],
+      needs: action.needs ?? [],
       timeoutSeconds: action.timeout ?? DEFAULT_ACTION_TIMEOUT_S,
       hash: bytes ? createHash('sha256').update(bytes).digest('hex') : null,
     });

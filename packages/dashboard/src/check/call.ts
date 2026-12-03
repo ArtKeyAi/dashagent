@@ -149,6 +149,10 @@ function suiteProblem(facts: CallFacts, method: SdkMethodName, params: Record<st
       if (!gate) return "that step isn't waiting for approval.";
       return null;
     }
+    case 'connect.show': {
+      const key = params['key'];
+      return typeof key === 'string' && !facts.keys.includes(key) ? `${key} isn't a key this suite declares.` : null;
+    }
     case 'files.read':
     case 'files.open':
     case 'files.reveal':
