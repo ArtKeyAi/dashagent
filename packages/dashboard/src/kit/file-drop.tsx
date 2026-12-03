@@ -16,7 +16,7 @@ const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files
  * The dashboard-wide drop, which the runtime renders beside every dashboard (2026-12-03): files dragged from the
  * desktop and dropped anywhere land in the suite's `inbox/`, through the same path as an import. A drop zone of the
  * dashboard's own (one that calls `preventDefault`, like `ImportButton`) takes its drops instead, and this stays out
- * of its way. A line at the bottom says what was added, or why not.
+ * of its way. A line at the top says what was added, or why not (the bottom is the RunPanel's).
  */
 export function FileDrop() {
   const [over, setOver] = useState(false);
@@ -28,6 +28,11 @@ export function FileDrop() {
       window.clearTimeout(overTimer.current);
       setOver(false);
     };
+    const onEnter = (event: DragEvent) => {
+      if (hasFiles(event) && !event.defaultPrevented) event.preventDefault();
+    };
+    // Shown on `dragover` only: a drop zone of the dashboard may take `dragover` alone, and entering it straight from
+    // outside the frame mustn't flash the overlay.
     const onOver = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       // A drop zone of the dashboard took it (its handler ran first, on the way up).
@@ -53,13 +58,13 @@ export function FileDrop() {
         (error: unknown) => setSaid({ tone: 'failed', text: error instanceof Error ? error.message : String(error) }),
       );
     };
-    window.addEventListener('dragenter', onOver);
+    window.addEventListener('dragenter', onEnter);
     window.addEventListener('dragover', onOver);
     window.addEventListener('dragleave', onLeave);
     window.addEventListener('drop', onDrop);
     return () => {
       leave();
-      window.removeEventListener('dragenter', onOver);
+      window.removeEventListener('dragenter', onEnter);
       window.removeEventListener('dragover', onOver);
       window.removeEventListener('dragleave', onLeave);
       window.removeEventListener('drop', onDrop);
@@ -89,7 +94,7 @@ export function FileDrop() {
       {said && (
         <div
           role="status"
-          className="appear fixed bottom-4 left-1/2 z-50 flex max-w-[min(480px,calc(100vw-32px))] -translate-x-1/2 items-center gap-2 rounded-md border border-border bg-bg px-3 py-2 text-body text-fg shadow-layer"
+          className="appear fixed top-4 left-1/2 z-50 flex max-w-[min(480px,calc(100vw-32px))] -translate-x-1/2 items-center gap-2 rounded-md border border-border bg-bg px-3 py-2 text-body text-fg shadow-layer"
         >
           {said.tone === 'busy' ? <Spinner className="size-3.5" /> : <StatusMark mark={{ tone: said.tone === 'done' ? 'running' : 'failed', label: said.tone, done: said.tone === 'done' }} />}
           <span className="min-w-0 [overflow-wrap:anywhere]">{said.text}</span>

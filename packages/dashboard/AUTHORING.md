@@ -372,8 +372,8 @@ Save dialogs, where the user picks every location, and through drag and drop.
   is the file in the folder (`inbox/statement.csv`), `name` the name it had, `type` such as `text/csv`. Cancel returns
   `[]`. A file over 200 MB, a folder, or a type outside `accept` refuses the whole import with the reason, and nothing
   is copied. Then work on the `path`s: read them, or hand them to an action or a workflow.
-- **Drag and drop:** files dropped anywhere on the dashboard land in `inbox/` the same way, and a line at the bottom
-  says what arrived (`useFiles('inbox/*')` lists them). To take drops yourself (a drop zone for receipts that then runs
+- **Drag and drop:** files dropped anywhere on the dashboard land in `inbox/` the same way, and a line at the top says
+  what arrived (`useFiles('inbox/*')` lists them). To take drops yourself (a drop zone for receipts that then runs
   an action), call `event.preventDefault()` in its `onDragOver` and `onDrop`, and pass `event.dataTransfer.files` to
   `importDropped(files, { accept })`, which returns what landed. `ImportButton` takes drops on itself already.
 - **Export:** `exportFile({ name: 'q3-report.csv', data })` shows the Save dialog with that name and writes `data`
@@ -383,7 +383,8 @@ Save dialogs, where the user picks every location, and through drag and drop.
   Explorer or Finder. Both refuse any path an export of this dashboard didn't write.
 - **The kit:** `ImportButton accept? multiple? title? onImport?` (multiple by default; `onImport` gets the files) and
   `ExportButton name data? from? onExport?` (`data` may be a function, so a CSV of what's on screen is made at the
-  click; once saved, it says where, with Open and Show in folder).
+  click). Each says what it did in a popover on the button, an export with Open and Show in folder, so nothing beside
+  it moves.
 - **Not a way out:** an import or export never sends anything anywhere. Emailing or uploading a file is still a gated
   step or action, like any send or publish. Never ask the user to paste a file's contents as base64.
 - **The chat** can do the same: asked to bring in or save a file, its agent opens the same dialog, and the user picks.
