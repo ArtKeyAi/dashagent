@@ -187,8 +187,26 @@ export function createSuiteService(
     };
   }
 
+  /** A suite that can't be summarized (its runs unreadable, say) shows with that problem; it never hides the others. */
   function list(): Promise<SuiteSummary[]> {
-    return Promise.all(store.list().map((item) => summary(item)));
+    return Promise.all(
+      store.list().map((item) =>
+        summary(item).catch((error: unknown): SuiteSummary => {
+          console.error(`[orchestrator] Couldn't read the suite ${item.id}:`, error);
+          return {
+            id: item.id,
+            name: basename(item.folder),
+            description: null,
+            folder: item.folder,
+            settings: { mode: item.settings.mode, autoApprove: item.settings.autoApprove, agentId: item.settings.agentId },
+            state: 'idle',
+            lastRunAt: null,
+            problems: [{ file: '.', line: null, message: `Halfdesk couldn't read this suite's data: ${(error as Error).message}` }],
+            hasDashboard: false,
+          };
+        }),
+      ),
+    );
   }
 
   async function add({ path }: { path: string }): Promise<SuiteDetail> {
