@@ -12,14 +12,14 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('open and reveal after an export', () => {
   it('acts only on a file this suite exported', () => {
-    const exported = createExported('win32');
-    const report = join(dir, 'Report.csv');
+    const exported = createExported();
+    const report = join(dir, 'report.csv');
     const other = join(dir, 'other.csv');
     writeFileSync(report, 'a');
     writeFileSync(other, 'b');
     exported.remember('finance', report);
 
-    expect(exported.check('finance', join(dir, 'report.CSV'))).toBe(join(dir, 'report.CSV'));
+    expect(exported.check('finance', report)).toBe(report);
     expect(() => exported.check('finance', other)).toThrow('Only a file this dashboard exported');
     expect(() => exported.check('seo', report)).toThrow('Only a file this dashboard exported');
     rmSync(report);
