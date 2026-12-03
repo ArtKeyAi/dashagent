@@ -378,7 +378,7 @@ describe('a key an action needs', () => {
     'suite.yaml': [
       'name: Ratings',
       'keys:',
-      "  RATING_KEY: { title: Ratings API key, description: 'Free. Unlocks ratings. Get one at https://ratings.example.com/keys.', required: false }",
+      "  RATING_KEY: { title: Ratings API key, description: 'Free. Unlocks ratings. Get one at https://ratings.dev/keys.', required: false }",
       'actions:',
       '  rate:',
       '    title: Check rating',
@@ -413,8 +413,8 @@ describe('a key an action needs', () => {
     expect(failed.needsKey).toEqual({
       name: 'RATING_KEY',
       title: 'Ratings API key',
-      description: 'Free. Unlocks ratings. Get one at https://ratings.example.com/keys.',
-      link: 'https://ratings.example.com/keys',
+      description: 'Free. Unlocks ratings. Get one at https://ratings.dev/keys.',
+      link: 'https://ratings.dev/keys',
       state: 'notLinked',
       boundTo: null,
       actions: [{ name: 'rate', title: 'Check rating' }],
