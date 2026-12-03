@@ -1,5 +1,26 @@
 import { checkCall, type CallFacts, type CheckedCall } from '@halfdesk/dashboard/check';
-import { deleteFile, forDashboard, listFiles, netEntry, netFetch, readParameters, readText, scrub, summarize, withFields, writeText, type Secrets } from '@halfdesk/host';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import {
+  deleteFile,
+  existingPath,
+  forDashboard,
+  importFiles,
+  listFiles,
+  netEntry,
+  netFetch,
+  readBytes,
+  readParameters,
+  readText,
+  safeFileName,
+  scrub,
+  summarize,
+  withFields,
+  writeBytes,
+  writeText,
+  type Secrets,
+} from '@halfdesk/host';
 import {
   actionInfo,
   bundleItem,
@@ -13,7 +34,8 @@ import {
   type CollectionSpec,
   type Suite,
 } from '@halfdesk/suite';
-import { dashboardSdk, type DashboardFrameEvent, type DevLogInput, type InputValues, type RecordLink } from '@halfdesk/types';
+import { dashboardSdk, FileAccept, type DashboardFrameEvent, type DevLogInput, type ImportedFile, type InputValues, type RecordLink } from '@halfdesk/types';
+import { z } from 'zod';
 import { executeAction, prepareAction, safetyOf, type ActionOutcome, type PreparedAction } from './actions';
 import type { DevKeys } from './keys';
 import { createDevRecords, outcomesSpec } from './records';
@@ -30,6 +52,8 @@ import { createSimulated } from './simulated';
 export interface DevHostOptions {
   /** The scratch copy. */
   folder: string;
+  /** Where exports are saved: the app's Save dialog stands in here (`.halfdesk-dev/exports`). */
+  exports: string;
   /** Key values for the declared keys (placeholders unless keys.env sets them). */
   keys: (declared: readonly string[]) => DevKeys;
   log: (entry: DevLogInput) => void;
@@ -72,6 +96,8 @@ export function createDevHost(options: DevHostOptions) {
     pace,
   });
   const simulated = createSimulated({ folder, emit, pace });
+  /** What this session's exports wrote: open and reveal take only these. */
+  const exported = new Set<string>();
 
   async function load(): Promise<Suite> {
     const loaded = await loadSuite(folder);
@@ -208,10 +234,13 @@ export function createDevHost(options: DevHostOptions) {
         return loaded.actions.map(actionInfo);
       case 'actions.run':
         return runAction(loaded, checked.params.name, checked.params.inputs, checked.params.record);
-      case 'files.read':
-        return forDashboard(checked.params.path, () => readText(folder, checked.params.path, checked.params.maxBytes));
+      case 'files.read': {
+        const { path, maxBytes, as } = checked.params;
+        return forDashboard(path, () => (as === 'bytes' ? readBytes(folder, path, maxBytes) : readText(folder, path, maxBytes)));
+      }
       case 'files.write': {
-        const file = await forDashboard(checked.params.path, () => writeText(folder, checked.params.path, checked.params.text));
+        const { path, text, base64 } = checked.params;
+        const file = await forDashboard(path, () => (base64 !== undefined ? writeBytes(folder, path, Buffer.from(base64, 'base64')) : writeText(folder, path, text ?? '')));
         emit({ type: 'changed', what: 'files' });
         return file;
       }
@@ -224,6 +253,24 @@ export function createDevHost(options: DevHostOptions) {
       // The app opens the file or its folder; dev only logs the call.
       case 'files.open':
       case 'files.reveal':
+        return {};
+      // The page picks or takes the drop and sends the bytes to `importUploads`; a call that gets here has none.
+      case 'files.import':
+      case 'files.importDropped':
+        throw new Error(`${checked.method} goes through the dev page, which sends the files' bytes.`);
+      // No Save dialog in dev: an export is saved in .halfdesk-dev/exports, under its suggested name.
+      case 'files.export': {
+        const { name, text, base64, from } = checked.params;
+        mkdirSync(options.exports, { recursive: true });
+        const target = join(options.exports, safeFileName(name));
+        if (from !== undefined) await forDashboard(from, () => copyFileSync(existingPath(folder, from), target));
+        else writeFileSync(target, base64 !== undefined ? Buffer.from(base64, 'base64') : (text ?? ''));
+        exported.add(resolve(target));
+        return { path: target };
+      }
+      case 'files.openExported':
+      case 'files.revealExported':
+        if (!exported.has(resolve(checked.params.path))) throw new Error('Only a file this dashboard exported can be opened or shown.');
         return {};
       case 'parameters.get':
         return readParameters(folder, loaded.declares.parameters);
@@ -295,6 +342,37 @@ export function createDevHost(options: DevHostOptions) {
         const message = scrub(error instanceof Error ? error.message : String(error), secrets);
         log({ type: 'call', method, params: summarize(params ?? {}), ok: false, result: null, error: message, ms: Date.now() - started });
         throw new Error(message);
+      }
+    },
+    /**
+     * The dev page's stand-in for the app's Open dialog and a drop: the files the person picked or dropped there, as
+     * base64, copied into the scratch copy's inbox/ the way the app imports them (safe names, never overwriting).
+     */
+    async importUploads(method: string, files: unknown, accept: unknown): Promise<ImportedFile[]> {
+      const started = Date.now();
+      const dir = mkdtempSync(join(tmpdir(), 'halfdesk-import-'));
+      const params = { files: [] as string[], accept: [] as string[] };
+      try {
+        const uploads = z.array(z.object({ name: z.string().min(1).max(255), base64: z.string() })).max(100).parse(files);
+        params.files = uploads.map((upload) => upload.name);
+        params.accept = FileAccept.parse(accept ?? []);
+        // Each in a folder of its own, so two files with one name both arrive under it.
+        const sources = uploads.map((upload, index) => {
+          const source = join(dir, String(index), basename(upload.name.replaceAll('\\', '/')) || 'file');
+          mkdirSync(join(dir, String(index)));
+          writeFileSync(source, Buffer.from(upload.base64, 'base64'));
+          return source;
+        });
+        const imported = await importFiles(folder, sources, params.accept);
+        emit({ type: 'changed', what: 'files' });
+        log({ type: 'call', method, params: summarize(params), ok: true, result: summarize(imported), error: null, ms: Date.now() - started });
+        return imported;
+      } catch (error) {
+        const message = error instanceof z.ZodError ? z.prettifyError(error) : (error as Error).message;
+        log({ type: 'call', method, params: summarize(params), ok: false, result: null, error: message, ms: Date.now() - started });
+        throw new Error(message);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
       }
     },
     /** A person's click in the dev page's approval sheet. */

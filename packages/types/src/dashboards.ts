@@ -20,6 +20,7 @@ import { ActionInfo, ActionResult } from './actions';
 import { BundleDetail, BundleItem, DashboardFile, DocumentInfo } from './bundles';
 import { CollectionInfo, CollectionName, RecordFields, RecordId, recordsApi, RecordWhere } from './records';
 import { Schedule, ScheduleId, ScheduleTarget } from './schedules';
+import { ExportSource, FileAccept, ImportedFile, ImportOptions, IMPORT_FILES_MAX } from './transfer';
 import type { Contract } from './rpc';
 
 /**
@@ -184,6 +185,11 @@ export type DashboardSuite = z.infer<typeof DashboardSuite>;
 
 /** The most a dashboard reads or writes in one call, and the most `net.fetch` returns. */
 export const DASHBOARD_FILE_LIMIT = 5_000_000;
+/** Base64 of `DASHBOARD_FILE_LIMIT` bytes: a binary `files.write` on the wire. */
+export const DASHBOARD_BASE64_LIMIT = Math.ceil(DASHBOARD_FILE_LIMIT / 3) * 4;
+
+/** A `File` (a drop's), where the platform has one: the frame and the host do, and Node 20+ too. */
+const isFile = (value: unknown): value is File => typeof File !== 'undefined' && value instanceof File;
 
 const none = z.object({});
 const run = z.object({ runId: RunId });
@@ -262,13 +268,30 @@ export const dashboardSdk = {
     params: z.object({ name: z.string().min(1).max(40), inputs: InputValues, record: RecordLink.optional() }),
     result: ActionResult,
   },
-  /** A text file (UTF-8), cut at the limit, or at `maxBytes` for a preview. */
+  /**
+   * A file, cut at the limit, or at `maxBytes` for a preview: as text (UTF-8), or with `as: 'bytes'` as `base64` (and
+   * `text` empty). The SDK's `readFile` turns base64 into a `Uint8Array`.
+   */
   'files.read': {
-    params: path.extend({ maxBytes: z.number().int().min(1).max(DASHBOARD_FILE_LIMIT).optional() }),
-    result: z.object({ path: z.string(), text: z.string(), truncated: z.boolean(), size: z.number().int().nonnegative() }),
+    params: path.extend({ maxBytes: z.number().int().min(1).max(DASHBOARD_FILE_LIMIT).optional(), as: z.enum(['text', 'bytes']).optional() }),
+    result: z.object({
+      path: z.string(),
+      text: z.string(),
+      base64: z.string().optional(),
+      truncated: z.boolean(),
+      size: z.number().int().nonnegative(),
+    }),
   },
-  /** Writes a text file (folders are created). It's committed with the next checkpoint. */
-  'files.write': { params: path.extend({ text: z.string().max(DASHBOARD_FILE_LIMIT) }), result: DashboardFile },
+  /**
+   * Writes a file (folders are created): `text` (UTF-8), or bytes as `base64` (the SDK's `writeFile` takes a
+   * `Uint8Array` or `ArrayBuffer`). It's committed with the next checkpoint.
+   */
+  'files.write': {
+    params: path
+      .extend({ text: z.string().max(DASHBOARD_FILE_LIMIT).optional(), base64: z.string().max(DASHBOARD_BASE64_LIMIT).optional() })
+      .refine((params) => (params.text === undefined) !== (params.base64 === undefined), { message: 'Give text or base64 (bytes), not both.' }),
+    result: DashboardFile,
+  },
   'files.delete': { params: path, result: none },
   /** An HTTP request made by the app, not the frame: no CORS, and key values never reach the dashboard. */
   'net.fetch': {
@@ -290,6 +313,24 @@ export const dashboardSdk = {
   /** Opens a file in the system's app. Handled by the host after the orchestrator checks the path. */
   'files.open': { params: path, result: none },
   'files.reveal': { params: path, result: none },
+  // Files from outside the suite (2026-12-03), handled by the host through the app's own dialogs: no path outside the
+  // suite folder is ever named by the dashboard.
+  /** The app's Open dialog; the picks are copied into `inbox/` with names that never overwrite. Cancel: `[]`. */
+  'files.import': { params: ImportOptions, result: z.array(ImportedFile) },
+  /**
+   * Files dropped on the dashboard (from a drop's `dataTransfer.files`), copied into `inbox/` like an import. Only
+   * files from the computer: a File made in code has no place on disk and is refused.
+   */
+  'files.importDropped': {
+    params: z.object({ files: z.array(z.custom<File>(isFile, 'a File from a drop')).min(1).max(IMPORT_FILES_MAX), accept: FileAccept.optional() }),
+    result: z.array(ImportedFile),
+  },
+  /** The app's Save dialog, with `name` suggested; writes `text`, bytes (`base64`) or a suite file (`from`). Cancel: null. */
+  'files.export': { params: ExportSource, result: z.object({ path: z.string().nullable() }) },
+  /** Opens a file this dashboard's export wrote, in its default app. Any other path is refused. */
+  'files.openExported': { params: z.object({ path: z.string().min(1).max(4000) }), result: none },
+  /** Shows a file this dashboard's export wrote in Explorer, Finder or the file manager. Any other path is refused. */
+  'files.revealExported': { params: z.object({ path: z.string().min(1).max(4000) }), result: none },
   'parameters.get': { params: none, result: SuiteParameters },
   /** Saves the values; an agent then updates the instruction files that need it (an edit job). */
   'parameters.save': { params: z.object({ values: InputValues }), result: EditJob },

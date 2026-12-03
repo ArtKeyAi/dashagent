@@ -1,4 +1,5 @@
 import type { ActionInfo, AgentEvent, DashboardFrameEvent, EditJob, GateState, SuiteChange, RecordAuthor, RunInfo, RunStep, Schedule, StepEstimate } from '@halfdesk/types';
+import { fromBase64, toBase64 } from '../src/client/bytes';
 import type { SdkMethod, SdkParams, SdkResult } from '../src/protocol';
 import { demoActions, quickResult } from './actions';
 import { bundleHandlers, bundleState, type BundleState } from './bundles';
@@ -344,16 +345,43 @@ export function createFakeHost(
       const pattern = new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')}$`);
       return files.filter((file) => pattern.test(file.path));
     },
-    'files.read': ({ path }) => {
+    'files.read': ({ path, as }) => {
       // The bundle folders are files of the suite too (a run's outputs, read from its row's "Open files").
       const text = data.files.get(path) ?? bundles.files.get(path);
       if (text === undefined) throw new Error(`${path} doesn't exist.`);
+      if (as === 'bytes') return { path, text: '', base64: toBase64(new TextEncoder().encode(text)), truncated: false, size: text.length };
       return { path, text, truncated: false, size: text.length };
     },
-    'files.write': ({ path, text }) => {
-      data.files.set(path, text);
+    'files.write': ({ path, text, base64 }) => {
+      const value = text ?? new TextDecoder().decode(fromBase64(base64 ?? ''));
+      data.files.set(path, value);
       emit({ type: 'changed', what: 'files' });
-      return { path, size: text.length, modifiedAt: Date.now() };
+      return { path, size: value.length, modifiedAt: Date.now() };
+    },
+    // The app's Open and Save dialogs, stood in for: an import adds a sample file, an export says where it went.
+    'files.import': ({ accept }) => {
+      const name = `sample.${accept?.[0]?.replace(/^\./, '') ?? 'csv'}`;
+      data.files.set(`inbox/${name}`, 'date,amount\n2026-11-30,42.00\n');
+      emit({ type: 'changed', what: 'files' });
+      log(`Open dialog: picked ${name}`);
+      return [{ path: `inbox/${name}`, name, size: 29, type: 'text/csv' }];
+    },
+    'files.importDropped': ({ files }) => {
+      for (const file of files) data.files.set(`inbox/${file.name}`, '');
+      emit({ type: 'changed', what: 'files' });
+      return files.map((file) => ({ path: `inbox/${file.name}`, name: file.name, size: file.size, type: file.type || 'application/octet-stream' }));
+    },
+    'files.export': ({ name }) => {
+      log(`Save dialog: saved ${name}`);
+      return { path: `C:/Users/you/Downloads/${name}` };
+    },
+    'files.openExported': ({ path }) => {
+      log(`Open ${path}`);
+      return {};
+    },
+    'files.revealExported': ({ path }) => {
+      log(`Show ${path} in its folder`);
+      return {};
     },
     'files.delete': ({ path }) => {
       data.files.delete(path);

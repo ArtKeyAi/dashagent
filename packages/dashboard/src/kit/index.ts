@@ -36,6 +36,7 @@ export { currentRun, DecidedGate, Stages } from './blocks/stages';
 export { needsSetup, RunProblem } from './blocks/run-problem';
 export { Started, TaskButton } from './blocks/task-button';
 export { WorkflowButton } from './blocks/workflow-button';
+export { ExportButton, ImportButton } from './blocks/transfer';
 // M6d: filled by tasks 1 (bundles and documents), 2 (actions) and 5 (the run panel).
 export { BundleView } from './blocks/bundle-view';
 export { DocumentView } from './blocks/document-view';

@@ -85,7 +85,7 @@ export const runCommand: Command = {
 
     let host: ReturnType<typeof createDevHost> | null = null;
     const log = createDevLog(paths.devLog, { source: 'dev', secrets: () => host?.secrets() ?? [] });
-    host = createDevHost({ folder: work, keys: keysReader(paths.keys), log: (entry) => log.write(entry), emit: () => {} });
+    host = createDevHost({ folder: work, exports: paths.exports, keys: keysReader(paths.keys), log: (entry) => log.write(entry), emit: () => {} });
     try {
       let prepared: Awaited<ReturnType<typeof host.prepare>>;
       try {

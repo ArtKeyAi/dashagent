@@ -8,6 +8,7 @@ import * as ReactDOMClient from 'react-dom/client';
 import { catchErrors, connect, forwardConsole, forwardKeys, trackModality, type Connection } from './client';
 import * as dashboard from './index';
 import { ErrorBoundary } from './kit/boundary';
+import { FileDrop } from './kit/file-drop';
 import { AlertIcon } from './kit/icons';
 import { view } from './kit/view';
 import { DashboardProvider } from './react';
@@ -18,7 +19,7 @@ import { DashboardProvider } from './react';
  *   imports of `react`, `react/jsx-runtime`, `react-dom/client` and `@halfdesk/dashboard` onto them);
  * - waits for the host's `hello` and port, forwards the host's shortcuts and reports uncaught errors;
  * - mounts the dashboard's default export, which its script hands over with `window.__halfdesk.mount(App)`,
- *   inside `DashboardProvider` and an error boundary, into `#root`.
+ *   inside `DashboardProvider` and an error boundary, into `#root`, beside the dashboard-wide file drop.
  */
 
 type AppModule = ComponentType | { default?: ComponentType };
@@ -98,6 +99,7 @@ function render() {
       <ErrorBoundary title="The dashboard stopped working">
         <App />
       </ErrorBoundary>
+      <FileDrop />
       <Ready connection={connection} />
     </DashboardProvider>,
   );

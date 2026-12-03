@@ -258,3 +258,5 @@ export const LayersIcon = icon('LayersIcon', (
   </>
 ));
 export const FilterIcon = icon('FilterIcon', <path d="M22 3H2l8 9.5V19l4 2v-8.5z" />);
+export const UploadIcon = icon('UploadIcon', <path d="M12 15V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />);
+export const DownloadIcon = icon('DownloadIcon', <path d="M12 4v11M7 10l5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />);

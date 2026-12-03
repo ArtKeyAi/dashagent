@@ -165,6 +165,17 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
       "Makes the suite its own app on the user's desktop: a shortcut on the Desktop and in the Start menu (an app-menu entry on Linux, ~/Applications on macOS) that opens it in a window of its own. Returns where the shortcuts went. Doing it again rewrites them.",
   },
   { method: 'suites.openWindow', description: 'Opens the suite in a window of its own, without the Halfdesk sidebar, or brings that window to the front.' },
+  // Files from outside a suite (2026-12-03): the user picks every location in the app's own dialog.
+  {
+    method: 'suites.importFiles',
+    description:
+      "Brings files from the user's computer into the suite: the app shows its Open dialog (accept: extensions such as csv or pdf; multiple: several files), and what the user picks is copied into the suite's inbox/ folder with names that never overwrite (200 MB a file at most). Returns their paths. status cancelled: the user picked nothing; waiting: the dialog is still up, so ask the user to say when they've picked, then list inbox/.",
+  },
+  {
+    method: 'suites.exportFile',
+    description:
+      "Saves a file to the user's computer: the app shows its Save dialog with name suggested, and writes from (a file of the suite folder, such as reports/q3.csv) or text there, wherever the user chooses. Returns the path. status cancelled: the user closed the dialog; waiting: it's still up. Sending a file anywhere else (email, upload) stays behind the suite's gates.",
+  },
   // M8: the marketplace. Installing opens the import review; nothing is added until the user accepts it there.
   { method: 'market.setup', description: 'Says whether this build has a marketplace server, and whether this machine can publish (admin token stored, signing key made and trusted).' },
   { method: 'market.home', description: "The marketplace's home: featured, official, newest and popular suites, and the categories." },

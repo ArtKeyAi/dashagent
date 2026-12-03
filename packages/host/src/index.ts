@@ -4,6 +4,7 @@ export * from './build/build-check';
 export * from './build/compile';
 export * from './typecheck';
 export * from './files';
+export * from './inbox';
 export * from './records';
 export * from './net';
 export * from './scrub';

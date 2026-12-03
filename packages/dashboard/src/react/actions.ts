@@ -1,4 +1,5 @@
-import type { EditJob, InputValues, SuiteChange, RecordLink, RecordRow, RunInfo, Schedule } from '@halfdesk/types';
+import type { DashboardFile, EditJob, ImportedFile, InputValues, SuiteChange, RecordLink, RecordRow, RunInfo, Schedule } from '@halfdesk/types';
+import { fromBase64, toBase64 } from '../client/bytes';
 import type { SdkMethod, SdkParams, SdkResult } from '../protocol';
 import { current } from './dashboard';
 
@@ -111,12 +112,22 @@ export async function removeSchedule(options: SdkParams<'schedules.remove'>): Pr
 
 // ---- Files -------------------------------------------------------------------------------------
 
-/** A text file of the suite folder (UTF-8, cut at 5 MB). */
-export const readFile = (options: SdkParams<'files.read'>) => call('files.read', options);
+/** A file of the suite folder as text (UTF-8), cut at 5 MB or at `maxBytes`. */
+export function readFile(options: { path: string; maxBytes?: number; as?: 'text' }): Promise<{ path: string; text: string; truncated: boolean; size: number }>;
+/** A file of the suite folder as bytes (`as: 'bytes'`), cut at 5 MB or at `maxBytes`. */
+export function readFile(options: { path: string; maxBytes?: number; as: 'bytes' }): Promise<{ path: string; data: Uint8Array; truncated: boolean; size: number }>;
+export async function readFile(options: { path: string; maxBytes?: number; as?: 'text' | 'bytes' }) {
+  const { path, text, base64, truncated, size } = await call('files.read', options);
+  return options.as === 'bytes' ? { path, data: fromBase64(base64 ?? ''), truncated, size } : { path, text, truncated, size };
+}
 
-/** Writes a text file (folders are created). It's committed with the suite's next checkpoint. */
-export async function writeFile(options: SdkParams<'files.write'>) {
-  const file = await call('files.write', options);
+/**
+ * Writes a file of the suite folder, folders created: `text` (UTF-8), or `data` as bytes (a `Uint8Array` or an
+ * `ArrayBuffer`, such as an image or a PDF), at most 5 MB. It's committed with the suite's next checkpoint.
+ */
+export async function writeFile(options: { path: string; text: string } | { path: string; data: ArrayBuffer | ArrayBufferView }): Promise<DashboardFile> {
+  const params = 'data' in options ? { path: options.path, base64: toBase64(options.data) } : { path: options.path, text: options.text };
+  const file = await call('files.write', params);
   current().store.invalidate('files');
   return file;
 }
@@ -138,6 +149,58 @@ export async function openFile(options: SdkParams<'files.open'>): Promise<void> 
 /** Shows a file in Explorer, Finder or the file manager. */
 export async function revealFile(options: SdkParams<'files.reveal'>): Promise<void> {
   await call('files.reveal', options);
+}
+
+// ---- Files from outside the suite --------------------------------------------------------------
+
+/**
+ * Brings files in from the user's computer: the app's Open dialog (`accept`: extensions such as `['csv', 'pdf']`;
+ * `multiple`: several files), and what the user picks is copied into the suite's `inbox/` with names that never
+ * overwrite (`report (2).pdf`). Each comes back with its `path` in the folder, its original `name`, `size` and `type`.
+ * An empty list when the user cancels. A file over 200 MB refuses the import with the reason.
+ */
+export async function importFiles(options: SdkParams<'files.import'> = {}): Promise<ImportedFile[]> {
+  const files = await call('files.import', options);
+  if (files.length > 0) current().store.invalidate('files');
+  return files;
+}
+
+/**
+ * Imports files dropped on your own drop zone (a drop's `event.dataTransfer.files`) the same way: copied into
+ * `inbox/`. Call `event.preventDefault()` in your `onDragOver` and `onDrop`, so the dashboard-wide drop leaves them to
+ * you. Only files from the computer: a `File` made in code is refused.
+ */
+export async function importDropped(files: FileList | readonly File[], options: { accept?: string[] } = {}): Promise<ImportedFile[]> {
+  const list = Array.from(files);
+  if (list.length === 0) return [];
+  const imported = await call('files.importDropped', { files: list, ...options });
+  current().store.invalidate('files');
+  return imported;
+}
+
+/**
+ * Saves a file to the user's computer: the app's Save dialog suggests `name`, and the user picks where. Give `data`
+ * (text, a `Uint8Array` or an `ArrayBuffer`, at most 5 MB) or `from` (a file of the suite folder, any size). Returns
+ * the path it was saved to, or null when the user cancels. `openExported` and `revealExported` take that path.
+ */
+export async function exportFile(options: { name: string; data: string | ArrayBuffer | ArrayBufferView } | { name: string; from: string }): Promise<string | null> {
+  const params =
+    'from' in options
+      ? { name: options.name, from: options.from }
+      : typeof options.data === 'string'
+        ? { name: options.name, text: options.data }
+        : { name: options.name, base64: toBase64(options.data) };
+  return (await call('files.export', params)).path;
+}
+
+/** Opens a file this dashboard exported (`exportFile`'s path) in its default app. Any other path is refused. */
+export async function openExported(options: SdkParams<'files.openExported'>): Promise<void> {
+  await call('files.openExported', options);
+}
+
+/** Shows a file this dashboard exported in Explorer, Finder or the file manager. Any other path is refused. */
+export async function revealExported(options: SdkParams<'files.revealExported'>): Promise<void> {
+  await call('files.revealExported', options);
 }
 
 // ---- Records -----------------------------------------------------------------------------------

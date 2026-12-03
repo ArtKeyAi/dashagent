@@ -1,4 +1,4 @@
-import { type Compiler, existingPath, readParameters, summarize } from '@halfdesk/host';
+import { type Compiler, existingPath, importFiles, readParameters, summarize } from '@halfdesk/host';
 import { isDashboardReview, type ChangeAuthor, type EditJob, type SuiteChange, type SuiteDetail } from '@halfdesk/types';
 import { listChanges, recordChange, undoChange, type NewChange } from '../changes';
 import type { CallOrigin, ServiceContext } from '../context';
@@ -34,6 +34,7 @@ export type DashboardMethods =
   | 'dashboards.preview'
   | 'dashboards.filePath'
   | 'dashboards.call'
+  | 'system.importFiles'
   | 'suites.parameters'
   | 'suites.setParameters'
   | 'suites.changes'
@@ -177,6 +178,17 @@ export function createDashboardService(
     return edits.start(...args);
   };
 
+  /** A file the dashboard wrote, deleted or imported (its path in the folder): committed with its writes, and listed again. */
+  const dashboardWrote = (suiteId: string, path: string) => {
+    const relative = path.replaceAll('\\', '/');
+    // The app's own write: the chat's after-turn sweep leaves it alone.
+    noteAppWrite(suiteId, [relative]);
+    writes.add(suiteId, relative);
+    frames.send(suiteId, { type: 'changed', what: 'files' });
+    // suite.yaml may now differ from the pinned safety settings: the app reads them again and shows its card.
+    if (relative.toLowerCase() === 'suite.yaml') emitSuites();
+  };
+
   // Dashboards in use rebuild when their suite changes (a chat agent may have edited dashboard/).
   const inUse = new Set<string>();
   const off = frames.forward((suites) => {
@@ -223,6 +235,14 @@ export function createDashboardService(
       context.emit({ name: 'dashboards.preview', payload: { suiteId, reviewId } });
       return {};
     },
+    // Files the user picked in the app's Open dialog or dropped on the dashboard (main sends their paths): copied
+    // into inbox/ and committed with the dashboard's own writes.
+    async 'system.importFiles'({ suiteId, sources, accept }) {
+      const { folder } = await detail(suiteId);
+      const imported = await importFiles(folder, sources, accept);
+      for (const file of imported) dashboardWrote(suiteId, file.path);
+      return imported;
+    },
     async 'dashboards.filePath'({ suiteId, path }) {
       return { path: existingPath((await detail(suiteId)).folder, path) };
     },
@@ -234,15 +254,7 @@ export function createDashboardService(
             decide: options.runs.decide,
             dev: options.dev,
             secrets: (suiteId) => secrets.forSuite(suiteId),
-            filesChanged: (suiteId, path) => {
-              const relative = path.replaceAll('\\', '/');
-              // The app's own write: the chat's after-turn sweep leaves it alone.
-              noteAppWrite(suiteId, [relative]);
-              writes.add(suiteId, relative);
-              frames.send(suiteId, { type: 'changed', what: 'files' });
-              // suite.yaml may now differ from the pinned safety settings: the app reads them again and shows its card.
-              if (relative.toLowerCase() === 'suite.yaml') emitSuites();
-            },
+            filesChanged: dashboardWrote,
           },
           request,
         ),

@@ -46,6 +46,7 @@ import { createFileHandlers, watchSuiteFolders } from './files';
 import { createCapabilityHandlers } from './mcp-proxy/handlers';
 import { createExportHandlers } from './suites/export/handlers';
 import { createDesktopService } from './suites/desktop';
+import { createTransferService } from './suites/transfer';
 import { createMarketService, type MarketOptions } from './market/handlers';
 import { createUpdatesHandlers } from './updates/handlers';
 import { cleanupLegacy, legacyNotice } from './suites/legacy';
@@ -262,6 +263,8 @@ export function createService({
     ...createExportHandlers(context),
     // M6e: a suite's shortcut and its own window, done by main.
     ...createDesktopService({ emit: context.emit, check: (suiteId) => context.call('suites.get', { suiteId }) }),
+    // Files from outside a suite: the chat's import and export, through main's dialogs.
+    ...createTransferService({ emit: context.emit, check: (suiteId) => context.call('suites.get', { suiteId }) }),
     // M8: the marketplace (T4a) and the chat's way to the app's own updates (T3).
     ...marketHandlers,
     ...createUpdatesHandlers(context),

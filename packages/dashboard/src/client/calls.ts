@@ -15,8 +15,13 @@ export class DashboardError extends Error {
 
 /** Most calls answer at once (runs, tasks and jobs start in the background); `net.fetch` waits for its request. */
 const DEFAULT_TIMEOUT_MS = 60_000;
+/** The Open and Save dialogs wait on the user; a dropped import copies up to 100 files. */
+const DIALOG_TIMEOUT_MS = 60 * 60_000;
+const COPY_TIMEOUT_MS = 10 * 60_000;
 
 function timeoutFor(method: SdkMethod, params: unknown): number {
+  if (method === 'files.import' || method === 'files.export') return DIALOG_TIMEOUT_MS;
+  if (method === 'files.importDropped') return COPY_TIMEOUT_MS;
   if (method !== 'net.fetch') return DEFAULT_TIMEOUT_MS;
   const requested = (params as { timeoutMs?: number }).timeoutMs ?? 30_000;
   return requested + 10_000;

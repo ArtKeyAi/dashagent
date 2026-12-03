@@ -63,6 +63,7 @@ import { filesApi, FilesChanged } from './bundles';
 import { capabilitiesApi } from './capabilities';
 import { exportApi } from './export';
 import { desktopApi, SuiteDesktopRequest } from './desktop';
+import { FilesAsk, transferApi } from './transfer';
 import { providersApi, ProvidersChanged } from './providers';
 import { marketApi, marketEvents } from './market';
 import { updatesApi, UpdateRequest } from './updates';
@@ -489,6 +490,8 @@ export const orchestratorApi = {
   ...exportApi,
   // M6e: a suite's shortcut and its own window, done by main.
   ...desktopApi,
+  // Files from outside a suite (2026-12-03): the chat's import and export, and main's copy into inbox/.
+  ...transferApi,
   // M6f: model providers (local servers, presets and custom OpenAI-compatible endpoints) on the app's own engine.
   ...providersApi,
   // M8: the marketplace, and the chat's way to the app's own updates (done by main).
@@ -560,6 +563,8 @@ export const orchestratorEvents = {
   'files.changed': FilesChanged,
   /** M6e: asks main for a suite's shortcut or window; main answers with `system.desktopDone`. */
   'suites.desktop': SuiteDesktopRequest,
+  /** Asks main for the Open or Save dialog on the chat's behalf; main answers with `system.filesDone`. */
+  'files.ask': FilesAsk,
   ...marketEvents,
   /** M8: asks main for one app-update action (from the chat); main answers with `system.updateDone`. */
   'app.updateRequest': UpdateRequest,

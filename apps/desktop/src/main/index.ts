@@ -7,6 +7,7 @@ import { createBackground, type Background } from './background';
 import { dashboardHandlers, registerDashboardScheme, startDashboards } from './dashboard';
 import { DEEP_LINK_SCHEME, deepLinkFromArgv, parseDeepLink, type DeepLink } from './deep-link';
 import { fileHandlers, suitesDir } from './files';
+import { createTransfer } from './transfer';
 import { createIconImages } from './icon-render';
 import { appUserModelId, isTestInstance } from './identity';
 import { forwardHandlers, registerApi } from './ipc';
@@ -87,10 +88,13 @@ const orchestrator = createOrchestrator(
     if (event.name === 'mcp.openUrl') openSignInUrl(event.payload.url);
     if (event.name === 'suites.changed') followSuites(event.payload);
     if (event.name === 'suites.desktop') void answerDesktop(event.payload);
+    if (event.name === 'files.ask') void transfer.answer(event.payload);
     if (event.name === 'app.updateRequest') void updater?.answer(event.payload);
     windows.broadcast(event);
   },
 );
+// Files from outside a suite: the Open and Save dialogs, for a dashboard (through the host) and the chat (`files.ask`).
+const transfer = createTransfer(windows.focused, (method, params) => orchestrator.request(method, params as never));
 // M8: Halfdesk's own updates (made once the settings are read). The UI calls main; the chat asks through the
 // orchestrator (`app.updateRequest`).
 let updater: Updater | null = null;
@@ -213,6 +217,7 @@ if (updateSelfTest) {
         },
         ...updates.handlers,
         ...fileHandlers(windows.focused),
+        ...transfer.handlers,
         ...dashboardHandlers(),
         ...forwardHandlers((method, params) => orchestrator.request(method, params as never)),
       },

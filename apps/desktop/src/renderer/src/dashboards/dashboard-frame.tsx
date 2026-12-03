@@ -1,8 +1,8 @@
-import { RpcError, type DevFrameLog, type EditJob, type SuiteId, type RunId } from '@halfdesk/types';
-import { isBenignError, parseCall, type FrameView as FrameViewState, type SdkMethod } from '@halfdesk/dashboard/protocol';
+import { HOST_SDK_METHODS, RpcError, type DevFrameLog, type EditJob, type HostSdkMethod, type SuiteId, type RunId } from '@halfdesk/types';
+import { isBenignError, parseCall, type FrameView as FrameViewState, type SdkMethod, type SdkParams } from '@halfdesk/dashboard/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { Button, cn, Spinner } from '@halfdesk/ui';
-import { platform } from '@/lib/api';
+import { pathForFile, platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
 import type { FrameDraft } from './suggestion-state';
 import { frameEventFor, hello, keyEventFor, parseFrameMessage, type HostMessage } from './wire';
@@ -441,34 +441,61 @@ function FrameView({
 /**
  * Carries one checked SDK call. Opening or revealing a file is the host's job: the orchestrator resolves the path
  * inside the suite folder, then the app opens it. `approvals.show` opens the host's approval sheet on a gate and
- * answers `{}`. Everything else goes to the orchestrator as it is, `runs.decide` on any of the suite's gates included
- * (the user's decision of 2026-11-30): the orchestrator checks the gate and records it as decided from the dashboard.
+ * answers `{}`. Files from outside the suite go to main, which shows its Open or Save dialog. Everything else goes to
+ * the orchestrator as it is, `runs.decide` on any of the suite's gates included (the user's decision of 2026-11-30):
+ * the orchestrator checks the gate and records it as decided from the dashboard.
  */
 async function relay(suiteId: SuiteId, method: SdkMethod, params: unknown, host: FrameHost, dev: boolean): Promise<unknown> {
-  if (method === 'files.open' || method === 'files.reveal' || method === 'approvals.show') {
+  if (isHostMethod(method)) {
     const started = performance.now();
+    // A drop's File objects can't cross to main for the log: their names stand in.
+    const logged = method === 'files.importDropped' ? { ...(params as object), files: (params as SdkParams<'files.importDropped'>).files.map((file) => file.name) } : params;
     try {
-      await answerHere(suiteId, method, params, host);
-      if (dev) devLog(suiteId, { type: 'call', method, params, ok: true, error: null, ms: Math.round(performance.now() - started) });
-      return {};
+      const result = await answerHere(suiteId, method, params, host);
+      if (dev) devLog(suiteId, { type: 'call', method, params: logged, ok: true, error: null, ms: Math.round(performance.now() - started) });
+      return result;
     } catch (cause) {
-      if (dev) devLog(suiteId, { type: 'call', method, params, ok: false, error: errorMessage(cause).slice(0, 4000), ms: Math.round(performance.now() - started) });
+      if (dev) devLog(suiteId, { type: 'call', method, params: logged, ok: false, error: errorMessage(cause).slice(0, 4000), ms: Math.round(performance.now() - started) });
       throw cause;
     }
   }
   return call('dashboards.call', { suiteId, method, params });
 }
 
+const isHostMethod = (method: SdkMethod): method is HostSdkMethod => (HOST_SDK_METHODS as readonly string[]).includes(method);
+
 /** The calls the app answers itself, never the orchestrator (which logs every other call in developer mode). */
-async function answerHere(suiteId: SuiteId, method: 'files.open' | 'files.reveal' | 'approvals.show', params: unknown, host: FrameHost): Promise<void> {
-  if (method === 'approvals.show') {
-    const { runId, stepId } = params as { runId: RunId; stepId: string };
-    host.openApprovals({ runId, stepId });
-    return;
+async function answerHere(suiteId: SuiteId, method: HostSdkMethod, params: unknown, host: FrameHost): Promise<unknown> {
+  switch (method) {
+    case 'approvals.show': {
+      const { runId, stepId } = params as SdkParams<'approvals.show'>;
+      host.openApprovals({ runId: runId as RunId, stepId });
+      return {};
+    }
+    case 'files.open':
+    case 'files.reveal': {
+      const { path } = params as { path: string };
+      const resolved = await call('dashboards.filePath', { suiteId, path });
+      await call(method, { path: resolved.path });
+      return {};
+    }
+    // Files from outside the suite: main's dialogs, so the user picks every location.
+    case 'files.import':
+      return call('files.import', { ...(params as SdkParams<'files.import'>), suiteId });
+    case 'files.importDropped': {
+      // Each dropped file's place on disk, from the drop itself; a File made in code has none.
+      const { files, accept } = params as SdkParams<'files.importDropped'>;
+      const paths = files.map((file) => pathForFile(file));
+      if (paths.some((path) => !path)) throw new Error('Only files dropped from your computer can be imported.');
+      return call('files.importPaths', { suiteId, paths, ...(accept ? { accept } : {}) });
+    }
+    case 'files.export':
+      return call('files.export', { ...(params as SdkParams<'files.export'>), suiteId });
+    case 'files.openExported':
+    case 'files.revealExported':
+      await call(method, { ...(params as SdkParams<'files.openExported'>), suiteId });
+      return {};
   }
-  const { path } = params as { path: string };
-  const resolved = await call('dashboards.filePath', { suiteId, path });
-  await call(method, { path: resolved.path });
 }
 
 /** M8b: one line for the suite's developer log. A log line never breaks the dashboard. */

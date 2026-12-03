@@ -4,6 +4,7 @@ import { SuiteId, ShortId } from './suites';
 import { SuiteShortcuts } from './desktop';
 import { updatesAppApi, UpdateStatus } from './updates';
 import { MarketSlug } from './market';
+import { transferAppApi } from './transfer';
 import type { Contract, EventContract, EventOf } from './rpc';
 
 /** What the UI can ask the app. The UI reaches the orchestrator only through this API. */
@@ -22,7 +23,16 @@ export const OrchestratorStatus = z.object({
 });
 export type OrchestratorStatus = z.infer<typeof OrchestratorStatus>;
 
-const { 'system.shutdown': _shutdown, 'system.info': _info, 'system.resumed': _resumed, 'system.desktopDone': _desktopDone, 'system.updateDone': _updateDone, ...forwarded } = orchestratorApi;
+const {
+  'system.shutdown': _shutdown,
+  'system.info': _info,
+  'system.resumed': _resumed,
+  'system.desktopDone': _desktopDone,
+  'system.updateDone': _updateDone,
+  'system.importFiles': _importFiles,
+  'system.filesDone': _filesDone,
+  ...forwarded
+} = orchestratorApi;
 
 /** The orchestrator methods main forwards unchanged, checked against the same schema on both edges. */
 export const forwardedApi = forwarded satisfies Contract;
@@ -104,6 +114,8 @@ export const appApi = {
     }),
     result: z.object({ path: z.string().nullable() }),
   },
+  // Files from outside a suite (2026-12-03): a dashboard's import and export, through the app's own dialogs.
+  ...transferAppApi,
   /** Mounts a suite's dashboard: a `dashboard://<token>/` URL that serves only that suite's dashboard. */
   'dashboards.mount': { params: z.object({ suiteId: SuiteId, suggestionId: ShortId.optional(), reviewId: ShortId.optional() }), result: z.object({ url: z.string() }) },
   /** Forgets a mounted dashboard's token. */

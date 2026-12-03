@@ -29,13 +29,29 @@ export const DevStatus = z.object({
 });
 export type DevStatus = z.infer<typeof DevStatus>;
 
+/**
+ * The SDK calls the app answers itself, never the orchestrator: opening a folder file, the approval sheet, and files
+ * from outside the suite (2026-12-03), which go through main's Open and Save dialogs.
+ */
+export const HOST_SDK_METHODS = [
+  'files.open',
+  'files.reveal',
+  'approvals.show',
+  'files.import',
+  'files.importDropped',
+  'files.export',
+  'files.openExported',
+  'files.revealExported',
+] as const;
+export type HostSdkMethod = (typeof HOST_SDK_METHODS)[number];
+
 /** What the renderer reports for a frame in developer mode: its console, its uncaught errors, and the calls it answers itself. */
 export const DevFrameLog = z.discriminatedUnion('type', [
   z.object({ type: z.literal('console'), level: DevConsoleEntry.shape.level, message: z.string().max(2000) }),
   z.object({ type: z.literal('error'), message: z.string().max(4000), stack: z.string().max(20000).nullable() }),
   z.object({
     type: z.literal('call'),
-    method: z.enum(['files.open', 'files.reveal', 'approvals.show']),
+    method: z.enum(HOST_SDK_METHODS),
     params: z.unknown(),
     ok: z.boolean(),
     error: z.string().max(4000).nullable(),

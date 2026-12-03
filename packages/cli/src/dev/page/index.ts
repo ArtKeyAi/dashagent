@@ -167,11 +167,48 @@ function retire(iframe: HTMLIFrameElement): void {
   iframe.remove();
 }
 
+/** Base64 of a file's bytes, in slices (one `fromCharCode` call with millions of arguments overflows the stack). */
+async function base64Of(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  for (let start = 0; start < bytes.length; start += 0x8000) binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  return btoa(binary);
+}
+
+/** The browser's file picker, standing in for the app's Open dialog: the files picked, none when cancelled. */
+function pickFiles(accept: string[], multiple: boolean): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = multiple;
+    if (accept.length > 0) input.accept = accept.map((extension) => `.${extension.replace(/^\./, '')}`).join(',');
+    input.addEventListener('change', () => resolve(Array.from(input.files ?? [])));
+    input.addEventListener('cancel', () => resolve([]));
+    input.click();
+  });
+}
+
+/**
+ * `files.import` and `files.importDropped`: the app shows its Open dialog or takes the drop's files from disk. Here
+ * the browser's picker stands in, and the files' bytes go to the dev server, which copies them into `inbox/`.
+ */
+async function importHere(method: string, params: unknown): Promise<unknown> {
+  const options = (params ?? {}) as { accept?: string[]; multiple?: boolean; files?: File[] };
+  const files = method === 'files.import' ? await pickFiles(options.accept ?? [], options.multiple ?? false) : (options.files ?? []);
+  if (files.length === 0) return [];
+  const size = files.reduce((total, file) => total + file.size, 0);
+  if (size > IMPORT_LIMIT) throw new Error(`halfdesk dev imports up to 4 MB at once (these are ${(size / 1_000_000).toFixed(1)} MB). The app takes files up to 200 MB.`);
+  const uploads = await Promise.all(files.map(async (file) => ({ name: file.name, base64: await base64Of(file) })));
+  return (await api('/import', { method, files: uploads, accept: options.accept ?? [] })).result;
+}
+/** The dev server takes 6 MB a request; base64 makes bytes a third bigger. */
+const IMPORT_LIMIT = 4_000_000;
+
 async function relay(port: MessagePort, id: unknown, method: unknown, params: unknown): Promise<void> {
   state.pending += 1;
   active();
   try {
-    const { result } = await api('/call', { method, params });
+    const { result } = method === 'files.import' || method === 'files.importDropped' ? { result: await importHere(method, params) } : await api('/call', { method, params });
     port.postMessage({ type: 'result', id, ok: true, result });
   } catch (error) {
     port.postMessage({ type: 'result', id, ok: false, error: { message: (error as Error).message } });

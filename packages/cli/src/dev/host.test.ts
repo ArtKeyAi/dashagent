@@ -32,7 +32,7 @@ describe('the dev host', () => {
     const keys = keysReader(join(dev, 'keys.env'));
     let current: DevHost | null = null;
     const log = createDevLog(logFile, { source: 'dev', secrets: () => current?.secrets() ?? [] });
-    host = current = createDevHost({ folder: work, keys, log: (entry) => log.write(entry), emit: (event) => events.push(event), pace: 1 });
+    host = current = createDevHost({ folder: work, exports: join(dev, 'exports'), keys, log: (entry) => log.write(entry), emit: (event) => events.push(event), pace: 1 });
     // A local server that answers with the request's headers, so a key header comes back in the body.
     echo = createServer((request, response) => response.end(JSON.stringify(request.headers)));
     await new Promise<void>((resolve) => echo.listen(0, '127.0.0.1', resolve));

@@ -56,6 +56,8 @@ export const devPaths = (project: Project) => ({
   appLog: join(project.dev, 'app-log.jsonl'),
   /** `dev`'s scratch copy of the suite: clicks and actions change this, never the suite folder. */
   work: join(project.dev, 'work'),
+  /** Where `dev` saves a dashboard's exports: the app's Save dialog stands in here. */
+  exports: join(project.dev, 'exports'),
   /** The type check's generated tsconfig. */
   check: join(project.dev, 'check'),
   /** Real key values for `dev`, written by the developer (KEY=value lines). Placeholders otherwise. */

@@ -34,7 +34,8 @@ import { isDataChoice, isSkipped, makeScratch, mirrorSave, type DataChoice } fro
  * - `GET /frame/<frame token>/index.html`, `_app/runtime.js|kit.css|app.js`, `files/<path>`: the frame, served as the
  *   app's main process serves it (its CSP, data-only file types, Range), from the scratch copy;
  * - `GET /events?token=`: Server-Sent Events: frame events, reloads, builds, gates, problems;
- * - `POST /call`, `/log`, `/gate`, `/data`: an SDK call, a line from the frame, a person's decision, a data choice.
+ * - `POST /call`, `/log`, `/gate`, `/data`: an SDK call, a line from the frame, a person's decision, a data choice;
+ *   `POST /import`: files picked or dropped in the page, as base64, copied into the scratch copy's `inbox/`.
  * Every request must name this server as its `Host` (no DNS rebinding); every POST must carry the session token,
  * which only the served page holds, and an `Origin` (when sent) of this server: another site open in the browser
  * can't run the suite's scripts or decide its gates.
@@ -387,6 +388,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     work = await makeScratch(project.suite, paths.work, data);
     host = createDevHost({
       folder: work,
+      exports: paths.exports,
       keys: readKeys,
       log,
       emit: (event) => push({ kind: 'event', event }),
@@ -443,6 +445,9 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     switch (path) {
       case '/call':
         return { result: await current.call(String(body['method'] ?? ''), body['params']) };
+      // The page's stand-in for the app's Open dialog and drag and drop: the picked files' bytes, for inbox/.
+      case '/import':
+        return { result: await current.importUploads(String(body['method'] ?? ''), body['files'], body['accept']) };
       case '/gate': {
         const decision = body['decision'];
         if (decision !== 'approve' && decision !== 'reject') throw new Error('decision must be approve or reject.');

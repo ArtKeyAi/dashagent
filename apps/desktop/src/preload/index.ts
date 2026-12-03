@@ -1,6 +1,6 @@
 import type { AppEvent } from '@halfdesk/types';
 import { ipcChannels, type HalfdeskBridge } from '@halfdesk/types/bridge';
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 
 let nextId = 1;
 
@@ -13,6 +13,8 @@ const bridge: HalfdeskBridge = {
     return () => ipcRenderer.removeListener(ipcChannels.event, handler);
   },
   platform: process.platform,
+  // A dropped file's place on disk ('' for a File made in code), for a dashboard's drag and drop.
+  pathForFile: (file) => webUtils.getPathForFile(file),
 };
 
 contextBridge.exposeInMainWorld('halfdesk', bridge);

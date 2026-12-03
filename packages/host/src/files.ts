@@ -106,6 +106,21 @@ export async function readText(
   path: string,
   maxBytes: number = DASHBOARD_FILE_LIMIT,
 ): Promise<{ path: string; text: string; truncated: boolean; size: number }> {
+  const { data, truncated, size } = await readHead(folder, path, maxBytes);
+  return { path, text: data.toString('utf8').replace(/^﻿/, ''), truncated, size };
+}
+
+/** A file's bytes as base64 (`files.read` with `as: 'bytes'`), with the same limits as `readText`; `text` is empty. */
+export async function readBytes(
+  folder: string,
+  path: string,
+  maxBytes: number = DASHBOARD_FILE_LIMIT,
+): Promise<{ path: string; text: string; base64: string; truncated: boolean; size: number }> {
+  const { data, truncated, size } = await readHead(folder, path, maxBytes);
+  return { path, text: '', base64: data.toString('base64'), truncated, size };
+}
+
+async function readHead(folder: string, path: string, maxBytes: number): Promise<{ data: Buffer; truncated: boolean; size: number }> {
   const full = existingPath(folder, path);
   const stats = statSync(full);
   if (!stats.isFile()) throw new Error(`"${path}" isn't a file.`);
@@ -114,7 +129,7 @@ export async function readText(
     const length = Math.min(stats.size, maxBytes, DASHBOARD_FILE_LIMIT);
     const buffer = Buffer.alloc(length);
     const { bytesRead } = await handle.read(buffer, 0, length, 0);
-    return { path, text: buffer.subarray(0, bytesRead).toString('utf8').replace(/^﻿/, ''), truncated: stats.size > length, size: stats.size };
+    return { data: buffer.subarray(0, bytesRead), truncated: stats.size > length, size: stats.size };
   } finally {
     await handle.close();
   }
@@ -122,7 +137,11 @@ export async function readText(
 
 /** Writes a text file through a temp file and a rename, creating its folders. */
 export function writeText(folder: string, path: string, text: string): DashboardFile {
-  const data = Buffer.from(text, 'utf8');
+  return writeBytes(folder, path, Buffer.from(text, 'utf8'));
+}
+
+/** Writes bytes (`files.write` with `base64`) the same way as `writeText`. */
+export function writeBytes(folder: string, path: string, data: Buffer): DashboardFile {
   if (data.length > DASHBOARD_FILE_LIMIT) throw new Error(`"${path}" is too big: a dashboard writes at most ${DASHBOARD_FILE_LIMIT / 1_000_000} MB at once.`);
   const full = resolvePath(folder, path, 'write');
   const existing = lstatSync(full, { throwIfNoEntry: false });

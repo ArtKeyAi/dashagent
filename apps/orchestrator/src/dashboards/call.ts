@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkCall, type CallFacts, type CheckedCall } from '@halfdesk/dashboard/check';
-import { deleteFile, forDashboard, listFiles, netEntry, netFetch, readText, scrub, type Secrets, withFields, writeText } from '@halfdesk/host';
+import { deleteFile, forDashboard, listFiles, netEntry, netFetch, readBytes, readText, scrub, type Secrets, withFields, writeBytes, writeText } from '@halfdesk/host';
 import { loadSuite } from '@halfdesk/suite';
 import { dashboardSdk, RpcError, type CollectionInfo, type DashboardSuite, type SuiteDetail } from '@halfdesk/types';
 import type { CallOrigin, ServiceContext } from '../context';
@@ -212,10 +212,13 @@ async function run(deps: CallDeps, detail: SuiteDetail, facts: CallFacts, checke
       return context.call('actions.list', { suiteId }, DASHBOARD);
     case 'actions.run':
       return context.call('actions.run', { ...checked.params, suiteId, origin: 'user' }, DASHBOARD);
-    case 'files.read':
-      return forDashboard(checked.params.path, () => readText(folder, checked.params.path, checked.params.maxBytes));
+    case 'files.read': {
+      const { path, maxBytes, as } = checked.params;
+      return forDashboard(path, () => (as === 'bytes' ? readBytes(folder, path, maxBytes) : readText(folder, path, maxBytes)));
+    }
     case 'files.write': {
-      const file = await forDashboard(checked.params.path, () => writeText(folder, checked.params.path, checked.params.text));
+      const { path, text, base64 } = checked.params;
+      const file = await forDashboard(path, () => (base64 !== undefined ? writeBytes(folder, path, Buffer.from(base64, 'base64')) : writeText(folder, path, text ?? '')));
       deps.filesChanged(suiteId, file.path);
       return file;
     }
@@ -242,6 +245,13 @@ async function run(deps: CallDeps, detail: SuiteDetail, facts: CallFacts, checke
     case 'files.open':
     case 'files.reveal':
       throw new Error(`${checked.method} is handled by the app: it resolves the path with dashboards.filePath and opens it itself.`);
+    // Files from outside the suite go through the app's own dialogs (main), never through here.
+    case 'files.import':
+    case 'files.importDropped':
+    case 'files.export':
+    case 'files.openExported':
+    case 'files.revealExported':
+      throw new Error(`${checked.method} is handled by the app, through its own Open and Save dialogs.`);
     case 'parameters.get':
       return context.call('suites.parameters', { suiteId }, DASHBOARD);
     case 'parameters.save':

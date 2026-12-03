@@ -156,6 +156,9 @@ function suiteProblem(facts: CallFacts, method: SdkMethodName, params: Record<st
     case 'files.write':
     case 'files.delete':
       return pathProblem(params['path'] as string, 'write');
+    // An export reads a file of the folder (`from`); where it goes is the user's pick in the Save dialog.
+    case 'files.export':
+      return typeof params['from'] === 'string' ? pathProblem(params['from'], 'read') : null;
     case 'files.list': {
       const glob = params['glob'];
       return typeof glob === 'string' ? globProblem(glob) : null;

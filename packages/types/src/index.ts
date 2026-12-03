@@ -22,6 +22,7 @@ export * from './bundles';
 export * from './capabilities';
 export * from './export';
 export * from './desktop';
+export * from './transfer';
 export * from './providers';
 export * from './market';
 export * from './updates';

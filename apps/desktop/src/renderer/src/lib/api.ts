@@ -45,3 +45,6 @@ export function onEvent(listener: (event: AppEvent) => void): () => void {
 }
 
 export const platform = window.halfdesk.platform;
+
+/** Where a dropped `File` is on disk: '' for one made in code, which no import takes. */
+export const pathForFile = (file: File): string => window.halfdesk.pathForFile(file);
