@@ -546,6 +546,10 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     /** M6: true while any run of the suite waits for you (a gate, or a step's card), not only the latest. */
     waiting: (suiteId: string) =>
       [...history.runsOf(suiteId).values()].some((record) => record.status === 'waiting' || (live.get(record.id)?.requests.length ?? 0) > 0),
+    /** A suite's key links changed: its runs that failed for a key are sent again, so each says whether it's set up now. */
+    keysChanged(suiteId: string): void {
+      for (const record of history.runsOf(suiteId).values()) if (record.needsKey && record.status === 'failed') view.emitRun(record);
+    },
     /** M6: keeps the outcome you recorded on the run (the outcomes service checks the fields first). Null clears a field. */
     async setOutcome(runId: string, values: Record<string, string | number | boolean | null>): Promise<RunInfo> {
       const record = history.findRun(runId);

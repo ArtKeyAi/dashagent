@@ -796,7 +796,8 @@ export function Connect({
 
   return (
     <div ref={root} className="@container flex min-w-0 flex-col gap-6">
-      {reason && (!ready || focus?.open) && <Notice icon={Info}>{reason}</Notice>}
+      {/* Opened on one key, the reason sits in its row, above its field, where the user lands. */}
+      {reason && !ready && !focus?.open && <Notice icon={Info}>{reason}</Notice>}
 
       <div className={cn('flex min-h-8 min-w-0 items-center justify-between gap-x-3 gap-y-2', running ? 'flex-nowrap' : 'flex-wrap')}>
         {running ? (
@@ -956,6 +957,11 @@ export function Connect({
                     >
                       {expanded?.id === item.id ? (
                         <div data-editor className={cn(!expanded.instant && 'appear')}>
+                          {reason && focus?.open && focus.id === item.id && (
+                            <Notice icon={Info} className="mt-3">
+                              {reason}
+                            </Notice>
+                          )}
                           {expanded.editor === 'agents' ? (
                             <div className="mt-3 rounded-sm border border-border bg-bg-subtle px-3 py-2.5">
                               <AgentServers

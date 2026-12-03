@@ -9,8 +9,9 @@ import { KeyLink } from './setup-keys';
 export const needingAction = (run: Pick<RunInfo, 'action'>, need: KeyNeed): string =>
   run.action?.title ?? run.action?.name ?? need.actions[0]?.title ?? 'This run';
 
-/** "Check DR needs your Ahrefs API key": the heading a run that failed for a key gets, wherever it shows. */
-export const keyNeedTitle = (run: Pick<RunInfo, 'action'>, need: KeyNeed): string => `${needingAction(run, need)} needs your ${need.title}`;
+/** "Check DR needs your Ahrefs API key", or once it's set up, "Your Ahrefs API key is set up": the heading wherever it shows. */
+export const keyNeedTitle = (run: Pick<RunInfo, 'action'>, need: KeyNeed): string =>
+  need.state === 'ready' ? `Your ${need.title} is set up` : `${needingAction(run, need)} needs your ${need.title}`;
 
 /**
  * A run that failed for a key, fixed where it failed (the dashboard's notice, the run card): what the key is for and
@@ -52,12 +53,12 @@ export function KeyNeedFix({ run, need, suiteName: given, extra }: { run: RunInf
 
   return (
     <div className="flex min-w-0 flex-col">
-      {need.description && (
+      {!ready && need.description && (
         <p dir="auto" className="mt-0.5 text-caption text-fg-secondary [overflow-wrap:anywhere]">
           {need.description}
         </p>
       )}
-      {need.link && (
+      {!ready && need.link && (
         <a
           href={need.link}
           target="_blank"

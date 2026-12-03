@@ -386,6 +386,7 @@ export function createSuiteService(
       ...(skip.length > 0 || saved.skip ? { skip } : {}),
     });
     emitSuites();
+    if (params.keys) runs.keysChanged(item.id);
     return setupState(declares, readSetup(dataDir, item.id), stored);
   }
 

@@ -12,7 +12,8 @@ export interface SetupChange {
 
 /**
  * What a suite needs before a run, and its setup, as the orchestrator says. Rows change only from its answer:
- * after every fix, on `mcp.changed` (a sign-in finished, a server was added), and when the window comes back into
+ * after every fix, on `mcp.changed` (a sign-in finished, a server was added) and `suites.changed` (a setup saved
+ * elsewhere), and when the window comes back into
  * focus (a terminal install or a browser sign-in happened outside the app). A late answer never replaces a newer one.
  */
 export function useRequirements(suiteId: string, { enabled = true, onChanged }: { enabled?: boolean; onChanged?: () => void } = {}) {
@@ -44,7 +45,8 @@ export function useRequirements(suiteId: string, { enabled = true, onChanged }: 
     if (!enabled) return;
     void refresh();
     return listen((event) => {
-      if (event.name === 'mcp.changed') void refresh();
+      // `suites.changed`: a key linked elsewhere (the failed run's field, the chat's card) shows here at once.
+      if (event.name === 'mcp.changed' || event.name === 'suites.changed') void refresh();
     });
   }, [enabled, refresh]);
   useOnWindowFocus(() => void refresh(), enabled);

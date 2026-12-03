@@ -287,7 +287,8 @@ describe('chat service', () => {
   it('asks for a key through a card, so no value passes through the chat', async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'halfdesk-chat-'));
     const agent = fakeAdapter();
-    const fake = fakeContext(dataDir, agent.adapter);
+    const seo = { id: 'seo00001', name: 'SEO Studio', declares: { keys: [{ name: 'AHREFS_API_KEY', title: 'Ahrefs API key', description: 'Free. It uses no API units.', required: false }] } };
+    const fake = fakeContext(dataDir, agent.adapter, { 'suites.get': () => seo });
     const service = createChatService(fake.context);
     await service['chat.send']({ chatId: 'app', text: 'Add my OpenAI key' });
     await fake.idle();
@@ -303,6 +304,16 @@ describe('chat service', () => {
     await service['chat.answer']({ chatId: 'app', requestId: (card as { requestId: string }).requestId, answer: { type: 'keyInput', saved: true } });
     expect(fake.items().filter((item) => item.type === 'keyInput').at(-1)).toMatchObject({ state: 'saved' });
     expect(fake.calls.some((call) => call.method === 'keys.set')).toBe(false);
+
+    // "Add my Ahrefs key": a suite's declared key, whose card says what it's for and links what it saves to the suite.
+    expect(await keysSet.run({ name: 'AHREFS_API_KEY', suite: 'seo00001' }, new AbortController().signal)).toBe(KEY_REPLY);
+    expect(fake.items().filter((item) => item.type === 'keyInput').at(-1)).toMatchObject({
+      name: 'AHREFS_API_KEY',
+      label: 'Ahrefs API key',
+      suite: { id: 'seo00001', name: 'SEO Studio', why: 'Free. It uses no API units.' },
+      state: 'pending',
+    });
+    await expect(keysSet.run({ name: 'OTHER_KEY', suite: 'seo00001' }, new AbortController().signal)).rejects.toThrow('SEO Studio declares no key OTHER_KEY');
     await service.closeAll();
     expect(readFileSync(join(dataDir, 'chats', 'app', 'current.jsonl'), 'utf8')).not.toContain('sk-not-a-real-key');
   });
