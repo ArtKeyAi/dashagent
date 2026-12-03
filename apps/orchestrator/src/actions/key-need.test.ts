@@ -48,5 +48,9 @@ describe('the key an action needs', () => {
     });
     expect(keyNeedOf(suite, 'GONE_KEY', setup(), [], null)).toBeNull();
     expect(linkIn('No link here.')).toBeNull();
+    // An example of the value isn't where to get one.
+    expect(linkIn('Your WordPress site, such as https://example.com, for publishing posts.')).toBeNull();
+    expect(linkIn("The images API's base address, such as https://api.openai.com/v1. Leave empty for OpenAI's.")).toBeNull();
+    expect(linkIn('Free stock footage. Get a free key at https://www.pexels.com/api/.')).toBe('https://www.pexels.com/api/');
   });
 });

@@ -38,10 +38,19 @@ export function keyNamedIn(error: string, keys: readonly DeclaredKey[], unset: (
   return found?.name ?? null;
 }
 
-/** Where to get a key: the first https link in its description (which says "what it's for and where to get one"). */
+/**
+ * Where to get a key: the first https link in its description (which says "what it's for and where to get one"). An
+ * example of the value ("such as https://example.com") isn't one.
+ */
 export function linkIn(text: string | null): string | null {
-  const match = text?.match(/https:\/\/[^\s<>"'`)\]]+/);
-  return match ? match[0].replace(/[.,;:!?]+$/, '') : null;
+  for (const match of text?.matchAll(/https:\/\/[^\s<>"'`)\]]+/g) ?? []) {
+    const link = match[0].replace(/[.,;:!?]+$/, '');
+    const before = text!.slice(0, match.index).trimEnd();
+    const host = URL.canParse(link) ? new URL(link).hostname : '';
+    if (/(such as|like|e\.g\.,?|for example,?)$/i.test(before) || /(^|\.)example(\.|$)/i.test(host)) continue;
+    return link;
+  }
+  return null;
 }
 
 /**
