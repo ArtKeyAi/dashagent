@@ -49,6 +49,7 @@ import { createDesktopService } from './suites/desktop';
 import { createTransferService } from './suites/transfer';
 import { createMarketService, type MarketOptions } from './market/handlers';
 import { createUpdatesHandlers } from './updates/handlers';
+import { createAppSettingsHandlers } from './app-settings';
 import { cleanupLegacy, legacyNotice } from './suites/legacy';
 import { createDevMode } from './devmode';
 import { createDevLogs } from './devmode/log';
@@ -268,6 +269,8 @@ export function createService({
     // M8: the marketplace (T4a) and the chat's way to the app's own updates (T3).
     ...marketHandlers,
     ...createUpdatesHandlers(context),
+    // The app's own settings (start at login, the theme): the chat asks main.
+    ...createAppSettingsHandlers({ emit: context.emit }),
     // M8b: developer mode.
     ...devmode.handlers,
     'activity.list': () => activity.list(),

@@ -40,9 +40,10 @@ describe('start at login', () => {
     setPlatform('win32');
     await setStartAtLogin(true);
     await setStartAtLogin(false);
+    // Named after the app id, which the uninstaller removes (build/installer.nsh).
     expect(electron.app.setLoginItemSettings.mock.calls).toEqual([
-      [{ openAtLogin: true, args: ['--hidden'] }],
-      [{ openAtLogin: false, args: ['--hidden'] }],
+      [{ openAtLogin: true, args: ['--hidden'], name: 'app.halfdesk.desktop' }],
+      [{ openAtLogin: false, args: ['--hidden'], name: 'app.halfdesk.desktop' }],
     ]);
     expect(fs.writeFile).not.toHaveBeenCalled();
   });
@@ -68,6 +69,19 @@ describe('start at login', () => {
     }
     expect(electron.app.setLoginItemSettings).not.toHaveBeenCalled();
     expect(fs.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('never registers anything for a test instance (the update-test build and self-test are ones)', async () => {
+    vi.stubEnv('HALFDESK_TEST_INSTANCE', '1');
+    for (const platform of ['win32', 'darwin', 'linux'] as const) {
+      setPlatform(platform);
+      await setStartAtLogin(true);
+    }
+    expect(electron.app.setLoginItemSettings).not.toHaveBeenCalled();
+    // Linux writes only into the test instance's own data folder, where a check can read it.
+    expect(electron.app.getPath).not.toHaveBeenCalledWith('appData');
+    expect(fs.writeFile).toHaveBeenCalledTimes(1);
+    expect(fs.writeFile).toHaveBeenCalledWith(join('/home/me/.config', 'test-autostart', 'halfdesk.desktop'), expect.any(String));
   });
 
   it('quotes the Exec path as the desktop entry spec asks', () => {

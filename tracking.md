@@ -4,6 +4,28 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Halfdesk starts with the computer by default, on Windows, macOS and Linux: on `main`, not in an installer yet**
+  (2026-12-04, `suites\_fixes\startup-brief.md`; your words: "now i want the app start with device startup on windows ,
+  Linux and macOS").
+  - **On unless you turn it off.** `startAtLogin` stays unset until you flip the switch or ask the chat. The first start
+    registers it once, on a new install and over an older one where you never chose. Your off is saved as your choice,
+    so it never comes back on. Older installs wrote `startAtLogin: false` on every save, so an old false counts as
+    never chosen.
+  - **At login it starts in the tray, with no window:**
+    - **Windows:** a Run value named `app.halfdesk.desktop` starts the installed exe with `--hidden`.
+    - **macOS:** a login item, and `wasOpenedAtLogin` keeps the window closed. Electron 44 dropped `openAsHidden`.
+    - **Linux:** `~/.config/autostart/halfdesk.desktop` starts the AppImage file (`APPIMAGE`) or the .deb's
+      `/opt/Halfdesk/halfdesk` with `--hidden`. `TryExec` makes the session skip it once the app is gone.
+  - **Never for test instances, the update-test build, the update self-test or development runs.**
+  - **You're told once:** while it's on, Welcome says Halfdesk starts with your computer and waits in the tray, and that
+    you can turn it off in Settings. The Settings switch stays.
+  - **The chat:** new tools `settings_get` and `settings_set` read and change start at login and the theme, after a
+    confirm card. A dashboard's message can't change them.
+  - **Uninstall:** electron-builder's uninstaller left the Run value behind, so `apps/desktop/build/installer.nsh` now
+    removes it and its Task Manager entry. An update keeps both.
+  - **Checked:** type-check, the desktop, chat, bridge and types tests, and a packaged test instance of this build.
+    Its first start, the chat's off and Settings' on changed nothing under `Run` or `StartupApproved\Run`.
+
 - **Release builds talk to `https://api.halfdesk.io` and trust the official key: on `main`, installer built, not
   installed** (2026-12-03, `suites\_fixes\release-wiring-brief.md`; your words: "the update url is
   https://api.halfdesk.io/updates/stable"). How to release is in `RELEASING.md`.
@@ -750,6 +772,10 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Decisions
 
+From your request (2026-12-04): **Halfdesk starts with the computer by default**, in the tray with no window. You can
+turn it off in Settings or the chat, and your off stays off. This changes M6b's "Start at login is a setting, off by
+default".
+
 From the M6b interview (2026-11-26/27; you answered the text interview in the chat, then four follow-ups in the dialog; record: shared notes `m6b-interview.md`, plan: `docs/milestones/M6b.md`):
 - **The host bar is the only fixed chrome.** In your words: "the only constant is this [the host bar] everything else should be customizable as a full saas grade also i don't even want an activity page you can add some general instructions to the builder agent but not enforced and it can break it as it sees and nothing more".
   - No Activity drawer and no "Under the hood" view; `AUTHORING.md` advises domain pages with plumbing secondary, and nothing enforces it.
@@ -784,7 +810,7 @@ From the M6 interview (2026-11-26, answered by you in the question dialog; why a
   - **Built as:** a proposal opens a popup in the app (an OS notification when the window is hidden), with Turn on and Decline.
   - Its runs count as dashboard-started: no reserved keys, and gates wait for your click.
 - **Missed runs: run once on wake.** The latest missed fire runs once; older ones show as missed.
-- **Closing the window never quits:** Halfdesk stays in the tray, and Quit is in the tray menu (and Ctrl+Q). **This changes M1's "closing the last window quits".** Start at login is a setting, off by default, and never turned on in tests.
+- **Closing the window never quits:** Halfdesk stays in the tray, and Quit is in the tray menu (and Ctrl+Q). **This changes M1's "closing the last window quits".** Start at login is a setting, off by default, and never turned on in tests. (Changed 2026-12-04: on by default, still never in tests.)
 - **Usage guard: scheduled runs only, until 100%.** A scheduled run goes on until a plan window is used up, then holds until the reset and continues. Runs you start aren't held.
 - **Rules come from your words:**
   - feedback comments;

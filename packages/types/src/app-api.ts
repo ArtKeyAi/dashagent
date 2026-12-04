@@ -3,6 +3,7 @@ import { orchestratorApi, orchestratorEvents, SystemInfo } from './orchestrator-
 import { SuiteId, ShortId } from './suites';
 import { SuiteShortcuts } from './desktop';
 import { updatesAppApi, UpdateStatus } from './updates';
+import { AppSettings, AppSettingsChange } from './app-settings';
 import { MarketSlug } from './market';
 import { transferAppApi } from './transfer';
 import type { Contract, EventContract, EventOf } from './rpc';
@@ -29,6 +30,7 @@ const {
   'system.resumed': _resumed,
   'system.desktopDone': _desktopDone,
   'system.updateDone': _updateDone,
+  'system.settingsDone': _settingsDone,
   'system.importFiles': _importFiles,
   'system.filesDone': _filesDone,
   ...forwarded
@@ -37,21 +39,6 @@ const {
 /** The orchestrator methods main forwards unchanged, checked against the same schema on both edges. */
 export const forwardedApi = forwarded satisfies Contract;
 export type ForwardedApi = typeof forwardedApi;
-
-/** Light or dark: `system` follows the operating system's setting, the default. */
-export const AppTheme = z.enum(['system', 'light', 'dark']);
-export type AppTheme = z.infer<typeof AppTheme>;
-
-/** The app's own settings, kept by main (M6). */
-export const AppSettings = z.object({
-  /** Off by default; only the user turns it on. Starts Halfdesk in the tray at login. */
-  startAtLogin: z.boolean(),
-  /** Applies to every window, suite windows and dashboards included. */
-  theme: AppTheme,
-  /** False on a desktop that shows no tray icons (plain GNOME): closing the window keeps Halfdesk running with no icon. */
-  tray: z.boolean(),
-});
-export type AppSettings = z.infer<typeof AppSettings>;
 
 /** Settings → About: what main knows about the app and where it runs. */
 export const AppAbout = z.object({
@@ -81,7 +68,7 @@ export const appApi = {
   /** M6e: shows Halfdesk's main window, on a suite when given one (a suite window's "Open in Halfdesk"). */
   /** Brings the main window up, on a suite, or (from a suite's own window) on Environment. */
   'app.openMainWindow': { params: z.object({ suiteId: SuiteId.optional(), page: z.literal('environment').optional() }), result: z.object({}) },
-  'app.setSettings': { params: z.object({ startAtLogin: z.boolean().optional(), theme: AppTheme.optional() }), result: AppSettings },
+  'app.setSettings': { params: AppSettingsChange, result: AppSettings },
   'app.about': { params: z.object({}), result: AppAbout },
   /** The suites that ship their own `icon.png`, each as a small image. The others show their initial (M6e). */
   'app.suiteIcons': { params: z.object({}), result: z.array(SuiteIconImage) },

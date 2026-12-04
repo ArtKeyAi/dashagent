@@ -86,9 +86,9 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
     taps.add(listener);
     return () => void taps.delete(listener);
   };
-  // M6: the app's own settings live in main; the demo keeps them in memory, off by default. Its theme is only stored:
-  // the page keeps following the system's.
-  let appSettings: { startAtLogin: boolean; theme: 'system' | 'light' | 'dark'; tray: boolean } = { startAtLogin: false, theme: 'system', tray: true };
+  // M6: the app's own settings live in main; the demo keeps them in memory, start at login on as by default. Its
+  // theme is only stored: the page keeps following the system's.
+  let appSettings: { startAtLogin: boolean; theme: 'system' | 'light' | 'dark'; tray: boolean } = { startAtLogin: true, theme: 'system', tray: true };
   const shortcutsMade = new Set<string>();
 
   let agents = agentsFixture(fixture, startedAt);

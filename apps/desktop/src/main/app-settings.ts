@@ -4,8 +4,13 @@ import type { AppTheme, UpdateSettings } from '@halfdesk/types';
 
 /** Main's own settings, kept in `app-settings.json` in the app's data folder. */
 export interface StoredSettings {
-  /** Off by default: only the user's own call turns it on. */
-  startAtLogin: boolean;
+  /**
+   * The user's own choice, from Settings or the chat. Undefined until they make one, which means on: Halfdesk starts
+   * with the computer by default (the user's answer, 2026-12-04).
+   */
+  startAtLogin: boolean | undefined;
+  /** The default was registered with the OS once. Later starts leave it alone, so a login item removed in the OS stays removed. */
+  startAtLoginDefaulted: boolean;
   /** The one-time "Halfdesk keeps running in the tray" notice was shown. */
   trayNoticeShown: boolean;
   /** Light, dark, or the system's (the default). */
@@ -17,8 +22,8 @@ export interface StoredSettings {
 const FILE = 'app-settings.json';
 
 /**
- * Reads the settings file. A missing or unreadable file gives the defaults: everything off, the system's theme, and
- * update checks on the stable channel.
+ * Reads the settings file. A missing or unreadable file gives the defaults: start at login not chosen (so on), the
+ * system's theme, and update checks on the stable channel.
  */
 export function readAppSettings(dir: string): StoredSettings {
   let raw: unknown = null;
@@ -30,8 +35,12 @@ export function readAppSettings(dir: string): StoredSettings {
   const value = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   const theme = value['theme'] === 'light' || value['theme'] === 'dark' ? value['theme'] : 'system';
   const updates = typeof value['updates'] === 'object' && value['updates'] !== null ? (value['updates'] as Record<string, unknown>) : {};
+  // Before 2026-12-04 every save wrote `startAtLogin: false`, so a false is the user's choice only with
+  // `startAtLoginChosen`. A true always was: only the user could turn it on.
+  const login = value['startAtLogin'];
   return {
-    startAtLogin: value['startAtLogin'] === true,
+    startAtLogin: login === true || (login === false && value['startAtLoginChosen'] === true) ? login : undefined,
+    startAtLoginDefaulted: value['startAtLoginDefaulted'] === true,
     trayNoticeShown: value['trayNoticeShown'] === true,
     theme,
     updates: { autoCheck: updates['autoCheck'] !== false, channel: updates['channel'] === 'beta' ? 'beta' : 'stable' },
@@ -42,8 +51,20 @@ export function readAppSettings(dir: string): StoredSettings {
 export function writeAppSettings(dir: string, settings: StoredSettings): void {
   mkdirSync(dir, { recursive: true });
   const path = join(dir, FILE);
-  writeFileSync(`${path}.tmp`, `${JSON.stringify(settings, null, 2)}\n`);
+  const { startAtLogin, ...rest } = settings;
+  const stored = startAtLogin === undefined ? rest : { startAtLogin, startAtLoginChosen: true, ...rest };
+  writeFileSync(`${path}.tmp`, `${JSON.stringify(stored, null, 2)}\n`);
   renameSync(`${path}.tmp`, path);
+}
+
+/** Start at login as it is: the user's choice, or on when they never made one. */
+export function startsAtLogin(settings: StoredSettings): boolean {
+  return settings.startAtLogin ?? true;
+}
+
+/** True on the one start that registers the default: the user never chose, and it isn't registered yet. */
+export function registersDefaultLogin(settings: StoredSettings): boolean {
+  return settings.startAtLogin === undefined && !settings.startAtLoginDefaulted;
 }
 
 export function createSettingsStore(dir: string) {

@@ -23,6 +23,7 @@ import {
   type Schedule,
   type SchedulePreview,
   type UpdateStatus,
+  type AppSettings,
   undoState,
 } from '@halfdesk/types';
 import { z } from 'zod';
@@ -221,6 +222,13 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   },
   { method: 'updates.install', description: 'Restarts Halfdesk into the downloaded update. The user confirms it in the chat first; active runs are named.' },
   { method: 'updates.setSettings', description: 'Turns automatic update checks on or off (autoCheck) and picks the channel (stable or beta). The user confirms a change in the chat first.' },
+  // The app's own settings, kept by main.
+  { method: 'settings.get', description: "Halfdesk's own settings: whether it starts with the computer (startAtLogin) and the theme (system, light or dark)." },
+  {
+    method: 'settings.set',
+    description:
+      'Turns Start at login on or off (startAtLogin: Halfdesk starts with the computer, in the tray with no window, so schedules fire; on unless the user turned it off) and sets the theme (system, light or dark). The user confirms a change in the chat first.',
+  },
   { method: 'suites.parameters', description: "Reads a suite's parameters: the fields from suite.yaml and their values from preferences.md." },
   {
     method: 'suites.changes',
@@ -605,6 +613,16 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
       ].filter((line): line is string => line !== null);
       return changes.length ? { title: 'Change how Halfdesk updates', detail: changes.join('\n') } : null;
     }
+    case 'settings.set': {
+      const before = (await call('settings.get', {}).catch(() => null)) as Partial<AppSettings> | null;
+      const changes = [
+        values['startAtLogin'] !== undefined && values['startAtLogin'] !== before?.startAtLogin
+          ? `Start at login: ${before?.startAtLogin === undefined ? '' : `${onOff(before.startAtLogin)} → `}${onOff(values['startAtLogin'] as boolean)}`
+          : null,
+        values['theme'] !== undefined && values['theme'] !== before?.theme ? `Theme: ${before?.theme === undefined ? '' : `${before.theme} → `}${String(values['theme'])}` : null,
+      ].filter((line): line is string => line !== null);
+      return changes.length ? { title: "Change Halfdesk's settings", detail: changes.join('\n') } : null;
+    }
     case 'market.hideReview':
       return { title: 'Hide a marketplace review', detail: `Review ${String(values['reviewId'])} stops showing in the app and on the site.` };
     case 'updates.install': {
@@ -635,6 +653,7 @@ export function dashboardRefusal(method: Method, params: unknown): string | null
   }
   // M8b: developer mode applies a folder's saves, so only the user turns it on.
   if (method === 'dev.start') return "Only you turn on developer mode: a dashboard's message can't.";
+  if (method === 'settings.set') return "Only you change Halfdesk's settings: a dashboard's message can't.";
   if (method.startsWith('updates.') && method !== 'updates.status') return "Only you check for, download or install Halfdesk's updates: a dashboard's message can't.";
   return null;
 }

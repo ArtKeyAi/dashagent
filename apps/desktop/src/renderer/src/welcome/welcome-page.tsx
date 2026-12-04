@@ -1,10 +1,10 @@
 import { ArrowRight, Check, Import, Keyboard, ServerOff, SquareTerminal, type LucideIcon } from 'lucide-react';
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Button, cn, formatAgo, Kbd, LoadingButton, Notice } from '@halfdesk/ui';
 import { shortcutKey } from '@/components/sidebar';
 import { openShortcuts } from '@/components/shortcuts-dialog';
 import { Term } from '@/components/term';
-import { useServiceRunning } from '@/lib/data';
+import { call, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { glossary } from '@/lib/glossary';
 import { openSuite } from '@/lib/navigate';
@@ -40,6 +40,7 @@ function Welcome({ setup, onNavigate }: { setup: Setup | null; onNavigate: (page
   const known = setup !== null;
   const next = known ? steps.findIndex((step) => !step.done) : -1;
   const complete = setup !== null && isSetUp(setup);
+  const login = useStartAtLogin();
 
   const active = (index: number) => known && !steps[index]!.done && steps[index]!.action !== null;
   useHotkey('a', () => steps[0]!.action?.run(true), { enabled: active(0) });
@@ -55,6 +56,14 @@ function Welcome({ setup, onNavigate }: { setup: Setup | null; onNavigate: (page
           <Term word="suite">AI Suites</Term>, from a GitHub repo, a folder, a Claude Code, Codex or Cowork plugin, or a .dsuite file. It
           runs them on the agents already on this computer, with your own sign-in.
         </p>
+        {login.on && (
+          <p className="mt-3 text-body text-pretty text-fg-secondary">
+            {login.tray
+              ? 'Halfdesk starts with your computer and waits in the tray, with no window, so your schedules run on time.'
+              : 'Halfdesk starts with your computer, so your schedules run on time.'}{' '}
+            You can turn this off in Settings.
+          </p>
+        )}
 
         <section aria-labelledby={`${id}-steps`} className="mt-10">
           <h2 id={`${id}-steps`} className="text-title-sm text-fg">
@@ -154,6 +163,21 @@ function Welcome({ setup, onNavigate }: { setup: Setup | null; onNavigate: (page
       </div>
     </div>
   );
+}
+
+/**
+ * Start at login, from main's settings (2026-12-04: on unless the user turned it off). Until they answer it reads as
+ * the default, so the line doesn't push the page down as it loads; it goes only when the user turned it off.
+ */
+function useStartAtLogin(): { on: boolean; tray: boolean } {
+  const [login, setLogin] = useState({ on: true, tray: true });
+  useEffect(() => {
+    call('app.settings', {}).then(
+      (settings) => setLogin({ on: settings.startAtLogin, tray: settings.tray }),
+      () => {},
+    );
+  }, []);
+  return login;
 }
 
 /** The three steps, from what the app knows; before it knows (null), each reads as not done, without its button. */

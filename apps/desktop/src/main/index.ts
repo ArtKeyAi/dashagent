@@ -1,8 +1,8 @@
 // First: it fixes the environment (the update-test build, the update self-test) before any other module reads it.
 import { mayRegisterProtocol, updateSelfTest } from './launch-env';
-import type { SuiteDesktopRequest, SuiteId, SuiteShortcuts, SuiteSummary } from '@halfdesk/types';
+import type { AppSettingsChange, AppSettingsRequest, SuiteDesktopRequest, SuiteId, SuiteShortcuts, SuiteSummary } from '@halfdesk/types';
 import { app, nativeTheme } from 'electron';
-import { createSettingsStore } from './app-settings';
+import { createSettingsStore, registersDefaultLogin, startsAtLogin } from './app-settings';
 import { createBackground, type Background } from './background';
 import { dashboardHandlers, registerDashboardScheme, startDashboards } from './dashboard';
 import { DEEP_LINK_SCHEME, deepLinkFromArgv, parseDeepLink, type DeepLink } from './deep-link';
@@ -90,6 +90,7 @@ const orchestrator = createOrchestrator(
     if (event.name === 'suites.desktop') void answerDesktop(event.payload);
     if (event.name === 'files.ask') void transfer.answer(event.payload);
     if (event.name === 'app.updateRequest') void updater?.answer(event.payload);
+    if (event.name === 'app.settingsRequest') void answerSettings?.(event.payload);
     windows.broadcast(event);
   },
 );
@@ -98,6 +99,8 @@ const transfer = createTransfer(windows.focused, (method, params) => orchestrato
 // M8: Halfdesk's own updates (made once the settings are read). The UI calls main; the chat asks through the
 // orchestrator (`app.updateRequest`).
 let updater: Updater | null = null;
+/** The chat's way to the app's own settings (`app.settingsRequest`), set once the settings are read. */
+let answerSettings: ((request: AppSettingsRequest) => Promise<void>) | null = null;
 
 // M8: a `halfdesk://suite/<slug>` link (from the website) shows the main window on that suite's marketplace page. M8b:
 // a `halfdesk://dev?folder=` link (from `halfdesk open`) asks the user whether to open that folder in developer
@@ -161,7 +164,30 @@ if (updateSelfTest) {
     else if (!argv.includes(HIDDEN_ARG)) windows.showMain();
   });
 
-  const appSettings = async () => ({ startAtLogin: settings.get().startAtLogin, theme: settings.get().theme, tray: await hasTray() });
+  const appSettings = async () => ({ startAtLogin: startsAtLogin(settings.get()), theme: settings.get().theme, tray: await hasTray() });
+  // The only path that changes start at login: the user's own switch, or a chat turn they typed and confirmed. Either
+  // one is their choice, saved as such, so the default never turns it back on.
+  const changeSettings = async ({ startAtLogin, theme }: AppSettingsChange) => {
+    if (startAtLogin !== undefined) {
+      await setStartAtLogin(startAtLogin);
+      settings.update({ startAtLogin });
+    }
+    // Saved first, so a failed write leaves the theme as it was.
+    if (theme !== undefined) {
+      settings.update({ theme });
+      nativeTheme.themeSource = theme;
+    }
+    return appSettings();
+  };
+  answerSettings = async ({ requestId, change }) => {
+    let answer: { error: string | null; settings: Awaited<ReturnType<typeof appSettings>> | null };
+    try {
+      answer = { error: null, settings: change ? await changeSettings(change) : await appSettings() };
+    } catch (error) {
+      answer = { error: (error as Error).message, settings: null };
+    }
+    await orchestrator.request('system.settingsDone', { requestId, ...answer }).catch(() => {});
+  };
 
   void app.whenReady().then(() => {
     // Once ready: Electron sets its default menu then, unless one is set already (null counts as none).
@@ -178,19 +204,7 @@ if (updateSelfTest) {
         'orchestrator.status': () => orchestrator.getStatus(),
         'orchestrator.restart': () => orchestrator.restart(),
         'app.settings': () => appSettings(),
-        // The only path that changes start at login: the user's own switch, or a chat turn they typed.
-        'app.setSettings': async ({ startAtLogin, theme }) => {
-          if (startAtLogin !== undefined) {
-            await setStartAtLogin(startAtLogin);
-            settings.update({ startAtLogin });
-          }
-          // Saved first, so a failed write leaves the theme as it was.
-          if (theme !== undefined) {
-            settings.update({ theme });
-            nativeTheme.themeSource = theme;
-          }
-          return appSettings();
-        },
+        'app.setSettings': (change) => changeSettings(change),
         'app.about': () => ({
           version: app.getVersion(),
           electron: process.versions.electron,
@@ -231,6 +245,15 @@ if (updateSelfTest) {
     else void hasTray().then((shown) => !shown && windows.all().length === 0 && windows.showMain());
     void orchestrator.start();
     updates.start();
+
+    // Halfdesk starts with the computer unless the user turned that off (the user's answer, 2026-12-04): the first
+    // start registers it once, on a new install or over an older one where they never chose. `setStartAtLogin` leaves
+    // the OS alone in a development run or a test instance (the update-test build and self-test included).
+    if (registersDefaultLogin(settings.get())) {
+      void setStartAtLogin(true)
+        .then(() => settings.update({ startAtLoginDefaulted: true }))
+        .catch((error: unknown) => console.warn(`[main] Registering start at login failed: ${(error as Error).message}`));
+    }
 
     // Windows and Linux register `halfdesk://` at run time (macOS through Info.plist); a test instance and the
     // update-test build never do. `--` ends the switches, so a link can't pass any to Chromium.
